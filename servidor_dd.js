@@ -86,7 +86,6 @@ async function uploadOrderedToDrive(buffer, fileName, mimeType, meta) {
       currentParent = await getOrCreateFolder(lvl, currentParent);
     }
 
-    // Si ya existe un archivo con el mismo nombre en esa carpeta, actualizarlo para no duplicar
     const safeFile = fileName.replace(/'/g, "\\'");
     const q = `name='${safeFile}' and '${currentParent}' in parents and trashed=false`;
     const existing = await drive.files.list({ q, fields: 'files(id)', spaces: 'drive' });
@@ -144,7 +143,6 @@ async function writeDatabaseToDrive(dataObj) {
   return true;
 }
 
-// Endpoints de sincronización de base de datos
 app.get('/api/datos', async (req, res) => {
   try {
     const datos = await readDatabaseFromDrive();
@@ -166,15 +164,19 @@ app.post('/api/datos', async (req, res) => {
 });
 
 // =========================================================================
-// 2. SCRIPT INYECTADO PARA SINCRONIZACIÓN DRIVE + INDICADOR VISUAL
+// 2. SCRIPT AUTOMÁTICO INYECTADO EN EL HTML (SIN TOCAR EL ARCHIVO HTML)
+//    - Sincroniza Drive en tiempo real
+//    - Carga automáticamente el Módulo 2 al entrar (sin repetir "Procesar")
+//    - Enfoca un solo trámite al hacer DD y agrega botón PDF Riesgo + Capturas
 // =========================================================================
-const SYNC_SCRIPT = `
+const AUTO_ENHANCE_SCRIPT = `
 <script>
 (function() {
   let syncTimer = null;
   let isApplyingRemote = false;
+  window.__n81_last_results_by_person = window.__n81_last_results_by_person || {};
 
-  function showSyncBadge(text, color) {
+  function showSyncBadge(text, isWarn) {
     let el = document.getElementById('n81-drive-badge');
     if (!el) {
       el = document.createElement('div');
@@ -182,9 +184,9 @@ const SYNC_SCRIPT = `
       el.style.cssText = 'position:fixed;bottom:12px;left:12px;z-index:99999;padding:6px 12px;border-radius:6px;font-size:11.5px;font-weight:600;font-family:sans-serif;box-shadow:0 2px 8px rgba(0,0,0,0.15);transition:all .2s;';
       document.body.appendChild(el);
     }
-    el.style.background = color || '#ECFDF5';
-    el.style.color = color === '#FEF3C7' ? '#92400E' : '#065F46';
-    el.style.border = '1px solid ' + (color === '#FEF3C7' ? '#F59E0B' : '#10B981');
+    el.style.background = isWarn ? '#FEF3C7' : '#ECFDF5';
+    el.style.color = isWarn ? '#92400E' : '#065F46';
+    el.style.border = '1px solid ' + (isWarn ? '#F59E0B' : '#10B981');
     el.textContent = text;
   }
 
@@ -199,7 +201,7 @@ const SYNC_SCRIPT = `
 
   async function pushToDrive() {
     if (isApplyingRemote) return;
-    showSyncBadge('☁️ Guardando en Google Drive...', '#FEF3C7');
+    showSyncBadge('☁️ Guardando en Google Drive...', true);
     try {
       const datos = collectAllLocalStorage();
       const r = await fetch('/api/datos', {
@@ -209,14 +211,12 @@ const SYNC_SCRIPT = `
       });
       if (r.ok) {
         const hora = new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        showSyncBadge('☁️ Guardado en Google Drive (' + hora + ')', '#ECFDF5');
+        showSyncBadge('☁️ Guardado en Google Drive (' + hora + ')', false);
       }
     } catch (e) {
-      showSyncBadge('⚠️ Sin conexión a Drive (guardado local)', '#FEF3C7');
+      showSyncBadge('⚠️ Guardado local (reintentando Drive)', true);
     }
   }
-
-  window.forceDriveSyncNow = pushToDrive;
 
   function schedulePush() {
     if (isApplyingRemote) return;
@@ -232,9 +232,142 @@ const SYNC_SCRIPT = `
   localStorage.removeItem = function(k) { origRemoveItem(k); schedulePush(); };
   localStorage.clear = function() { origClear(); schedulePush(); };
 
+  // Interceptar respuestas de /api/consultar para guardar capturas en memoria y descargar PDF automático
+  const origFetch = window.fetch.bind(window);
+  window.fetch = async function(input, init) {
+    const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+    const resp = await origFetch(input, init);
+    if (url.includes('/api/consultar/')) {
+      try {
+        const cloned = resp.clone();
+        const data = await cloned.json();
+        const bodyObj = init && init.body ? JSON.parse(init.body) : {};
+        const keyPerson = (bodyObj.cedula || bodyObj.nombre || 'ACTUAL').toUpperCase();
+        window.__n81_last_results_by_person[keyPerson] = window.__n81_last_results_by_person[keyPerson] || {};
+        if (data.resultados) {
+          Object.assign(window.__n81_last_results_by_person[keyPerson], data.resultados);
+        } else if (data.fuente) {
+          window.__n81_last_results_by_person[keyPerson][data.fuente] = data;
+        }
+        if (data.pdfConsolidado && data.pdfConsolidado.pdfBase64) {
+          window.__n81_last_pdf = data.pdfConsolidado;
+        }
+      } catch (e) {}
+    }
+    return resp;
+  };
+
+  // Observador automático del Módulo 2:
+  // 1) Oculta la lista de otros trámites cuando hay un trámite seleccionado (#m2-detail-panel visible)
+  // 2) Agrega el botón "Descargar PDF DD (Riesgo + Capturas)" junto a "Imprimir Debida Diligencia"
+  function enhanceMod2UI() {
+    const m2 = document.getElementById('m2-container');
+    if (!m2) return;
+
+    const detailPanel = document.getElementById('m2-detail-panel');
+    const firstCard = m2.querySelector('.card');
+
+    if (detailPanel && firstCard && firstCard !== detailPanel) {
+      const tblWrap = firstCard.querySelector('.tbl-wrap');
+      if (tblWrap && !tblWrap.dataset.n81Hidden) {
+        tblWrap.style.display = 'none';
+        tblWrap.dataset.n81Hidden = '1';
+
+        const banner = document.createElement('div');
+        banner.id = 'n81-single-tramite-bar';
+        banner.style.cssText = 'display:flex;justify-content:space-between;align-items:center;background:#EFF6FF;border:1px solid #BFDBFE;padding:10px 14px;border-radius:6px;margin-top:6px;';
+        const titleTxt = detailPanel.querySelector('h3') ? detailPanel.querySelector('h3').textContent : 'Trámite seleccionado';
+        banner.innerHTML = '<strong style="color:#0F4C81;">Trabajando únicamente en: ' + titleTxt + '</strong>';
+
+        const btnBack = document.createElement('button');
+        btnBack.type = 'button';
+        btnBack.className = 'btn sm ghost';
+        btnBack.textContent = '← Ver todos los trámites';
+        btnBack.onclick = function() {
+          const backBtn = document.getElementById('m2-btn-back-bucket');
+          if (backBtn) backBtn.click();
+        };
+        banner.appendChild(btnBack);
+        firstCard.appendChild(banner);
+      }
+    }
+
+    // Agregar botón de PDF consolidado con capturas y matriz de riesgo
+    const btnPrint = document.getElementById('btn-m2-book-print-dd');
+    if (btnPrint && !document.getElementById('btn-n81-pdf-dd')) {
+      const btnPdf = document.createElement('button');
+      btnPdf.id = 'btn-n81-pdf-dd';
+      btnPdf.type = 'button';
+      btnPdf.className = 'btn sm ok';
+      btnPdf.textContent = 'Descargar PDF DD (Capturas + Riesgo)';
+      btnPdf.onclick = async function() {
+        const form = document.getElementById('form-m2-edit');
+        const nombre = form ? (form.querySelector('[name="nombres"]')?.value || '') : '';
+        const readonlyInputs = form ? form.querySelectorAll('input[readonly]') : [];
+        const cedula = readonlyInputs.length ? readonlyInputs[0].value : '';
+        const esPep = form ? (form.querySelector('[name="esPep"]')?.value === 'true') : false;
+        const anio = document.getElementById('m2-anio')?.value || document.getElementById('m1-anio')?.value || '2026';
+        const mes = document.getElementById('m2-mes')?.value || document.getElementById('m1-mes')?.value || 'DICIEMBRE';
+
+        const orig = btnPdf.textContent;
+        btnPdf.disabled = true;
+        btnPdf.textContent = 'Generando PDF con capturas reales...';
+
+        try {
+          const keyPerson = (cedula || nombre || 'ACTUAL').toUpperCase();
+          let resultados = window.__n81_last_results_by_person[keyPerson] || {};
+
+          // Si aún no se han ejecutado las consultas de esta persona, ejecutarlas en paralelo ahora
+          if (Object.keys(resultados).length === 0) {
+            const cResp = await origFetch('/api/consultar/todas', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ nombre, cedula, anio, mes, esPep })
+            });
+            const cData = await cResp.json();
+            if (cData.pdfConsolidado && cData.pdfConsolidado.pdfBase64) {
+              const a = document.createElement('a');
+              a.href = 'data:application/pdf;base64,' + cData.pdfConsolidado.pdfBase64;
+              a.download = cData.pdfConsolidado.fileName || ('Debida_Diligencia_' + (cedula || nombre) + '.pdf');
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              alert('PDF generado con capturas reales y guardado en Google Drive.\\nNivel de Riesgo: ' + (cData.pdfConsolidado.riesgo?.nivel || 'BAJO'));
+              return;
+            }
+            resultados = cData.resultados || {};
+          }
+
+          const pResp = await origFetch('/api/generar-pdf-dd', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nombre, cedula, anio, mes, esPep, resultados })
+          });
+          const pData = await pResp.json();
+          if (!pData.ok) throw new Error(pData.error || 'Error generando PDF');
+
+          const link = document.createElement('a');
+          link.href = 'data:application/pdf;base64,' + pData.pdfBase64;
+          link.download = pData.fileName || ('Debida_Diligencia_' + (cedula || nombre) + '.pdf');
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          alert('PDF generado con capturas reales y guardado en Google Drive.\\nNivel de Riesgo: ' + (pData.riesgo?.nivel || 'BAJO') + ' (' + (pData.riesgo?.puntaje || 10) + '/100 pts)');
+        } catch (err) {
+          alert('Error generando PDF: ' + err.message);
+        } finally {
+          btnPdf.disabled = false;
+          btnPdf.textContent = orig;
+        }
+      };
+      btnPrint.parentNode.insertBefore(btnPdf, btnPrint);
+    }
+  }
+
+  // Cargar datos desde Drive y auto-procesar Módulo 2 sin intervención manual
   async function pullFromDriveOnLoad() {
     try {
-      const resp = await fetch('/api/datos');
+      const resp = await origFetch('/api/datos');
       const json = await resp.json();
       if (json.ok && json.datos && typeof json.datos === 'object') {
         const keys = Object.keys(json.datos);
@@ -253,15 +386,35 @@ const SYNC_SCRIPT = `
             window.location.reload();
             return;
           }
-          showSyncBadge('☁️ Conectado a Google Drive', '#ECFDF5');
+          showSyncBadge('☁️ Conectado a Google Drive', false);
         } else if (localStorage.length > 0) {
           pushToDrive();
         }
       }
     } catch (e) {}
+
+    // Disparar automáticamente el procesamiento inicial si hay datos en localStorage
+    setTimeout(() => {
+      try {
+        if (localStorage.length > 0 && !sessionStorage.getItem('n81_auto_proc_done')) {
+          const btnProc = document.getElementById('btn-m1-process');
+          if (btnProc) {
+            sessionStorage.setItem('n81_auto_proc_done', '1');
+            btnProc.click();
+          }
+        }
+      } catch (e) {}
+    }, 600);
   }
 
-  window.addEventListener('DOMContentLoaded', pullFromDriveOnLoad);
+  window.addEventListener('DOMContentLoaded', () => {
+    pullFromDriveOnLoad();
+    const m2 = document.getElementById('m2-container');
+    if (m2) {
+      const obs = new MutationObserver(enhanceMod2UI);
+      obs.observe(m2, { childList: true, subtree: true });
+    }
+  });
 })();
 </script>
 `;
@@ -274,7 +427,7 @@ app.get('/', (req, res) => {
   const found = candidates.find((p) => fs.existsSync(p));
   if (!found) return res.status(404).send('No se encontró el archivo HTML del sistema.');
   let html = fs.readFileSync(found, 'utf-8');
-  html = html.includes('<head>') ? html.replace('<head>', `<head>\n${SYNC_SCRIPT}`) : `${SYNC_SCRIPT}\n${html}`;
+  html = html.includes('<head>') ? html.replace('<head>', `<head>\n${AUTO_ENHANCE_SCRIPT}`) : `${AUTO_ENHANCE_SCRIPT}\n${html}`;
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.send(html);
 });
@@ -394,8 +547,6 @@ function matchPersonNameInText(targetNombre, candidateText) {
 // =========================================================================
 // 4. CONSULTAS EN PORTALES OFICIALES CON CAPTURA REAL SIN ALTERACIONES
 // =========================================================================
-
-// A) OFAC (Portal oficial Sanctions Search + verificación base SDN)
 async function consultarOfacReal(payload) {
   const { nombre = '' } = payload;
   const ev = buildEvidenceMeta('1_OFAC', payload, 'png');
@@ -440,7 +591,6 @@ async function consultarOfacReal(payload) {
   }
 }
 
-// B) INTERPOL (Portal oficial Red Notices con búsqueda real)
 async function consultarInterpolReal(payload) {
   const { nombre = '' } = payload;
   const ev = buildEvidenceMeta('2_INTERPOL', payload, 'png');
@@ -488,7 +638,6 @@ async function consultarInterpolReal(payload) {
   }
 }
 
-// C) UAFE / ONU (Portal oficial Lista Consolidada Consejo de Seguridad ONU)
 async function consultarUafeOnuReal(payload) {
   const { nombre = '' } = payload;
   const ev = buildEvidenceMeta('3_UAFE_ONU', payload, 'png');
@@ -527,7 +676,6 @@ async function consultarUafeOnuReal(payload) {
   }
 }
 
-// D) FISCALÍA GENERAL DEL ESTADO (Captura real sin alterar la página)
 async function consultarFiscaliaReal(payload) {
   const { nombre = '', cedula = '' } = payload;
   const ev = buildEvidenceMeta('4_FISCALIA', payload, 'png');
@@ -572,7 +720,6 @@ async function consultarFiscaliaReal(payload) {
     const sinRegistros = /NO SE ENCONTRARON|NO REGISTRA|SIN RESULTADOS|0 REGISTROS/.test(normBody);
     const conResultados = /NOTICIA DEL DELITO|FISCALIA PROVINCIAL|ESTADO PROCESAL/.test(normBody) && !sinRegistros;
 
-    // Captura 100% limpia y original de la página web sin inyectar cuadros
     const buffer = await page.screenshot({ path: ev.fullPath, fullPage: true });
     const driveInfo = await uploadOrderedToDrive(buffer, ev.fileName, 'image/png', ev);
 
@@ -590,7 +737,6 @@ async function consultarFiscaliaReal(payload) {
   }
 }
 
-// E) FUNCIÓN JUDICIAL / SENTENCIADOS eSATJE (Captura real sin alterar la página)
 async function consultarFuncionJudicialReal(payload) {
   const { nombre = '', cedula = '' } = payload;
   const ev = buildEvidenceMeta('5_FUNCION_JUDICIAL', payload, 'png');
@@ -634,7 +780,6 @@ async function consultarFuncionJudicialReal(payload) {
     const sinCausas = /NO SE ENCONTRARON|NO EXISTEN REGISTROS|0 REGISTROS|SIN RESULTADOS/.test(pageText);
     const conCausas = /PENAL|SENTENCIA|JUICIO|DELITO|PROCESO/.test(pageText) && !sinCausas;
 
-    // Captura 100% limpia y original de la página web
     const buffer = await page.screenshot({ path: ev.fullPath, fullPage: true });
     const driveInfo = await uploadOrderedToDrive(buffer, ev.fileName, 'image/png', ev);
 
@@ -652,7 +797,6 @@ async function consultarFuncionJudicialReal(payload) {
   }
 }
 
-// Rutas individuales por si se llaman por separado
 app.post('/api/consultar/ofac', async (req, res) => {
   try { res.json(await consultarOfacReal(req.body || {})); }
   catch (e) { res.status(500).json({ ok: false, fuente: 'OFAC', error: e.message }); }
