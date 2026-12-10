@@ -3399,6 +3399,20 @@
     saveDB();
     e.target.reset();
     renderSeguridad();
+  }); // Sincronización automática del Módulo 2 al cargar la aplicación desde Drive/localStorage
+  window.addEventListener('load', () => {
+    setTimeout(() => {
+      try {
+        if (typeof db !== 'undefined' && Array.isArray(db.actos) && db.actos.length > 0) {
+          if (typeof m2Anio !== 'undefined' && !m2Anio) m2Anio = db.actos[0].anio || '2026';
+          if (typeof m2Mes !== 'undefined' && !m2Mes) m2Mes = db.actos[0].mes || 'DICIEMBRE';
+          if (typeof renderMod2 === 'function') renderMod2();
+          if (typeof renderDashboard === 'function') renderDashboard();
+        }
+      } catch (e) {
+        console.warn('Auto-carga Módulo 2:', e);
+      }
+    }, 900);
   });
 })();
 </script>
