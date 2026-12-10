@@ -1,0 +1,3358 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Sistema Integral PLA/FT — Notaría 81 de Guayaquil</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+  <style>
+    :root {
+      --bg: #F6F8FA;
+      --surface: #FFFFFF;
+      --surface-2: #F9FAFB;
+      --ink: #111827;
+      --muted: #6B7280;
+      --line: #E5E7EB;
+      --line-strong: #D1D5DB;
+      --primary: #0F4C81;
+      --primary-hover: #0B3A63;
+      --primary-soft: #EFF6FF;
+      --ok: #047857;
+      --ok-bg: #ECFDF5;
+      --warn: #B45309;
+      --warn-bg: #FFFBEB;
+      --danger: #B91C1C;
+      --danger-bg: #FEF2F2;
+      --na: #4B5563;
+      --na-bg: #F3F4F6;
+      --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+      --radius: 8px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-body);
+      font-size: 13.5px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* LOGIN */
+    .login-screen {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: #0F2942;
+    }
+    .login-card {
+      background: var(--surface);
+      width: 100%;
+      max-width: 390px;
+      border-radius: 10px;
+      padding: 28px;
+      border: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* LAYOUT PRINCIPAL */
+    .shell { display: grid; grid-template-columns: 244px 1fr; min-height: 100vh; }
+    .sidebar {
+      background: var(--surface);
+      border-right: 1px solid var(--line);
+      padding: 18px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 6px 14px;
+      border-bottom: 1px solid var(--line);
+    }
+    .logo-box {
+      width: 36px; height: 36px; border-radius: 8px; flex: none;
+      background: var(--primary);
+      color: #fff; display: grid; place-items: center;
+    }
+    .brand h1 { margin: 0; font-size: 14px; font-weight: 700; color: var(--ink); letter-spacing: -.01em; }
+    .brand p { margin: 1px 0 0; font-size: 11.5px; color: var(--muted); }
+
+    .nav { display: flex; flex-direction: column; gap: 2px; }
+    .nav button {
+      text-align: left; border: 0; background: transparent; color: #374151;
+      padding: 8px 10px; border-radius: 6px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+      transition: background .12s, color .12s;
+    }
+    .nav button:hover { background: var(--surface-2); color: var(--ink); }
+    .nav button.active { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+
+    .main {
+      padding: 20px 24px 56px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      min-width: 0;
+      max-width: 1360px;
+      width: 100%;
+    }
+    .topbar {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* CONTENEDORES LIMPIOS */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+    .card-h {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--line);
+    }
+    .card-h h2, .card-h h3 {
+      margin: 0;
+      font-size: 15.5px;
+      font-weight: 600;
+      color: var(--ink);
+      letter-spacing: -.01em;
+    }
+    .sub-block {
+      border-top: 1px solid var(--line);
+      padding-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .step-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .04em;
+    }
+
+    /* KPIs DISCRETOS */
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 14px;
+      cursor: pointer;
+      transition: border-color .15s;
+    }
+    .kpi:hover { border-color: var(--primary); }
+    .kpi .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+    .kpi .val { font-size: 21px; font-weight: 700; font-family: var(--font-mono); color: var(--ink); margin-top: 4px; }
+    .kpi .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+    /* FORMULARIOS Y BOTONES */
+    .row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; }
+    .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .field label, .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+    input, select, textarea {
+      font: inherit; color: var(--ink); background: var(--surface);
+      border: 1px solid var(--line-strong); border-radius: 6px; padding: 7px 10px; min-width: 0;
+    }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); }
+    textarea { width: 100%; min-height: 64px; resize: vertical; }
+    input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+    .btn {
+      font: inherit; font-weight: 600; font-size: 12.5px;
+      background: var(--primary); color: #fff;
+      border: 1px solid var(--primary); border-radius: 6px;
+      padding: 7px 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      text-decoration: none;
+      transition: background .12s, border-color .12s;
+    }
+    .btn:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+    .btn.ghost { background: var(--surface); color: #374151; border-color: var(--line-strong); }
+    .btn.ghost:hover { background: var(--surface-2); color: var(--ink); }
+    .btn.sm { padding: 5px 10px; font-size: 12px; }
+    .btn.lg { padding: 9px 16px; font-size: 13.5px; }
+    .btn.ok { background: var(--ok); border-color: var(--ok); color: #fff; }
+
+    /* INDICADORES DE ESTADO */
+    .pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+      background: var(--na-bg); color: var(--na); white-space: nowrap;
+    }
+    .pill.PENDIENTE, .pill.GRIS { background: #F3F4F6; color: #4B5563; }
+    .pill.CARGADO, .pill.AZUL { background: #EFF6FF; color: #1D4ED8; }
+    .pill.VALIDADO, .pill.VERDE, .pill.BAJO, .pill.COMPLETADA, .pill.PRESENTADO, .pill.JUSTIFICADA { background: var(--ok-bg); color: var(--ok); }
+    .pill.ERROR, .pill.ROJO, .pill.ALTO, .pill.ESCALADA, .pill.PENDIENTE_ALERTA { background: var(--danger-bg); color: var(--danger); }
+    .pill.MEDIO, .pill.EN_ANALISIS, .pill.EN_PROCESO, .pill.PRELIMINAR { background: var(--warn-bg); color: var(--warn); }
+
+    /* GRID DE 5 LIBROS (MÓDULO 1 Y MÓDULO 2) */
+    .books5-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+    }
+    .bcard {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: border-color .15s, background .15s;
+    }
+    .bcard.clickable { cursor: pointer; }
+    .bcard.clickable:hover { border-color: var(--primary); background: var(--surface-2); }
+    .bcard.estado-VALIDADO { border-color: #A7F3D0; }
+    .bcard.estado-ERROR { border-color: #FECACA; }
+    .bcard-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .bcard-code { font-size: 15px; font-weight: 700; color: var(--ink); font-family: var(--font-mono); }
+    .bcard-sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+    .bcard-file {
+      font-size: 11.5px; font-family: var(--font-mono);
+      color: var(--muted);
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      padding: 6px 8px;
+      word-break: break-all;
+    }
+
+    /* MÓDULO 2: OPCIONES URGENTES / NO URGENTES */
+    .m2-choice-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+    }
+    .m2-choice-card {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 18px;
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .m2-choice-card h4 { margin: 0; font-size: 15px; font-weight: 600; color: var(--ink); }
+    .m2-choice-card p { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+    .m2-choice-count { font-size: 22px; font-weight: 700; font-family: var(--font-mono); color: var(--ink); }
+    .m2-choice-count span { font-size: 12.5px; font-weight: 500; font-family: var(--font-body); color: var(--muted); }
+
+    /* TABLAS LIMPIAS */
+    .tbl-wrap { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; font-size: 13px; }
+    th, td { text-align: left; padding: 9px 11px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+    th {
+      background: var(--surface-2);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+      white-space: nowrap;
+    }
+    tbody tr:hover { background: var(--surface-2); }
+    td.num { font-family: var(--font-mono); white-space: nowrap; }
+
+    /* SUBTABS Y LISTAS */
+    .subtabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+    .subtab {
+      font: inherit; font-size: 12.5px; font-weight: 500; padding: 6px 11px; border-radius: 6px;
+      border: 0; background: transparent; color: var(--muted); cursor: pointer;
+    }
+    .subtab:hover { color: var(--ink); background: var(--surface-2); }
+    .subtab.active { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+
+    .split-2 { display: grid; grid-template-columns: 310px 1fr; gap: 16px; align-items: start; }
+    .list-box { border: 1px solid var(--line); border-radius: var(--radius); max-height: 62vh; overflow-y: auto; }
+    .list-item {
+      width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: transparent;
+      padding: 10px 12px; cursor: pointer; font: inherit; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .list-item:hover { background: var(--surface-2); }
+    .list-item.active { background: var(--primary-soft); color: var(--primary); }
+
+    .alert-msg { padding: 10px 12px; border-radius: 6px; font-size: 13px; background: var(--primary-soft); color: var(--primary); border: 1px solid #DBEAFE; }
+    .alert-msg.ok { background: var(--ok-bg); color: var(--ok); border-color: #A7F3D0; }
+    .alert-msg.warn { background: var(--warn-bg); color: var(--warn); border-color: #FDE68A; }
+    .alert-msg.danger { background: var(--danger-bg); color: var(--danger); border-color: #FECACA; }
+    .note { font-size: 12px; color: var(--muted); }
+    .empty { padding: 24px; text-align: center; color: var(--muted); font-size: 13px; }
+    .breadcrumb { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+    .breadcrumb button { background: none; border: 0; padding: 0; color: var(--primary); font: inherit; font-weight: 600; cursor: pointer; }
+    .breadcrumb button:hover { text-decoration: underline; }
+    .map-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; background: var(--surface-2); padding: 12px; border-radius: 6px; border: 1px solid var(--line); }
+
+    @media (max-width: 900px) {
+      .shell { grid-template-columns: 1fr; }
+      .sidebar { position: static; height: auto; }
+      .split-2 { grid-template-columns: 1fr; }
+      .main { padding: 14px; }
+    }
+    @media print {
+      .sidebar, .topbar, .btn, .no-print { display: none !important; }
+      .shell { display: block; }
+      .card { border: 1px solid #999; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- INICIO DE SESIÓN -->
+<div id="login-screen" class="login-screen">
+  <form id="login-form" class="login-card">
+    <div style="display:flex;align-items:center;gap:12px;">
+      <div class="logo-box">
+        <svg width="22" height="22" viewBox="0 0 40 40" fill="none">
+          <path d="M20 3L35 9V20C35 29.3 28.6 35.8 20 38C11.4 35.8 5 29.3 5 20V9L20 3Z" stroke="currentColor" stroke-width="2.5"/>
+          <path d="M13 20.5L18 25.5L28 14.5" stroke="#93C5FD" stroke-width="2.8" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div>
+        <div class="note">Guayaquil — Ecuador</div>
+        <h2 style="margin:2px 0 0;font-size:17px;color:var(--ink);">Notaría 81 · Sistema PLA/FT</h2>
+      </div>
+    </div>
+    <div class="field"><label>Usuario</label><input id="in-user" type="text" value="oficial.cumplimiento" required></div>
+    <div class="field"><label>Contraseña</label><input id="in-pass" type="password" value="Notaria81*2026" required></div>
+    <div id="login-err" class="alert-msg danger" hidden></div>
+    <button type="submit" class="btn" style="justify-content:center;">Ingresar</button>
+  </form>
+</div>
+
+<!-- APLICACIÓN PRINCIPAL -->
+<div id="app-shell" class="shell" hidden>
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo-box">
+        <svg width="20" height="20" viewBox="0 0 40 40" fill="none">
+          <path d="M20 3L35 9V20C35 29.3 28.6 35.8 20 38C11.4 35.8 5 29.3 5 20V9L20 3Z" stroke="currentColor" stroke-width="2.5"/>
+          <path d="M13 20.5L18 25.5L28 14.5" stroke="#93C5FD" stroke-width="2.8" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div>
+        <h1>Notaría 81</h1>
+        <p>Prevención PLA/FT</p>
+      </div>
+    </div>
+    <nav class="nav" id="sidebar-nav">
+      <button type="button" class="active" data-view="dashboard">Panel Principal</button>
+      <button type="button" data-view="mod1">1. Carga de Índices</button>
+      <button type="button" data-view="mod2">2. Debida Diligencia</button>
+      <button type="button" data-view="mod3">3. Expedientes</button>
+      <button type="button" data-view="mod4">4. Matrices de Riesgo</button>
+      <button type="button" data-view="mod5">5. Alertas y Monitoreo</button>
+      <button type="button" data-view="mod6">6. Reportes UAFE / UCAL</button>
+      <button type="button" data-view="mod7">7. Gestión Institucional</button>
+      <button type="button" data-view="mod8">8. Informes</button>
+      <button type="button" data-view="seguridad">Configuración y Auditoría</button>
+    </nav>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="row" style="align-items:center;">
+        <input id="global-search" type="search" placeholder="Buscar acto, cédula, RUC o nombre..." style="min-width:260px;">
+        <button type="button" class="btn sm ghost" id="btn-global-search">Buscar</button>
+        <span class="note" id="session-badge">—</span>
+      </div>
+      <div class="row">
+        <button type="button" class="btn sm ghost" id="btn-backup-json">Respaldar</button>
+        <button type="button" class="btn sm ghost" id="btn-restore-json">Restaurar</button>
+        <input type="file" id="in-restore-file" accept=".json">
+        <button type="button" class="btn sm ghost" id="btn-logout">Salir</button>
+      </div>
+    </header>
+
+    <div id="global-search-box" class="card" hidden>
+      <div class="card-h">
+        <h3>Resultados de búsqueda</h3>
+        <button type="button" class="btn sm ghost" onclick="document.getElementById('global-search-box').hidden=true">Cerrar</button>
+      </div>
+      <div id="global-search-results"></div>
+    </div>
+
+    <!-- PANEL PRINCIPAL -->
+    <section id="view-dashboard" class="view-sec">
+      <div class="kpi-grid" id="dash-kpis"></div>
+      <div class="card" style="margin-top:16px;">
+        <div class="card-h">
+          <h3>Resumen por Libro</h3>
+          <button type="button" class="btn sm" onclick="goView('mod1')">Cargar Índices</button>
+        </div>
+        <div id="dash-books-summary" class="tbl-wrap"></div>
+      </div>
+    </section>
+
+    <!-- =========================================================================
+         MÓDULO 1: CARGA DE ÍNDICES NOTARIALES
+         ========================================================================= -->
+    <section id="view-mod1" class="view-sec" hidden>
+      <div class="card">
+        <div class="card-h">
+          <div>
+            <h2>Carga de Índices Notariales</h2>
+            <div class="note">Acepta archivos descargados por libro, mes y año (.xlsx, .xls, .csv, .ods, reportes HTML)</div>
+          </div>
+          <div class="row">
+            <button type="button" class="btn sm" id="btn-m1-batch">Subir varios archivos a la vez</button>
+            <input type="file" id="in-m1-batchfiles" multiple accept=".xlsx,.xlsm,.xlsb,.xls,.csv,.ods,.tsv,.txt,*/*">
+            <button type="button" class="btn sm ghost" id="btn-m1-demo">Datos de prueba</button>
+          </div>
+        </div>
+
+        <!-- PASO 1: PERÍODO E INDICADORES -->
+        <div class="row" style="justify-content:space-between;align-items:flex-end;">
+          <div class="row">
+            <div class="field">
+              <label for="m1-anio">Año</label>
+              <select id="m1-anio">
+                <option value="2020">2020</option>
+                <option value="2021">2021</option>
+                <option value="2022">2022</option>
+                <option value="2023">2023</option>
+                <option value="2024">2024</option>
+                <option value="2025">2025</option>
+                <option value="2026" selected>2026</option>
+                <option value="2027">2027</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="m1-mes">Mes</label>
+              <select id="m1-mes">
+                <option value="ENERO">ENERO</option>
+                <option value="FEBRERO">FEBRERO</option>
+                <option value="MARZO">MARZO</option>
+                <option value="ABRIL">ABRIL</option>
+                <option value="MAYO">MAYO</option>
+                <option value="JUNIO">JUNIO</option>
+                <option value="JULIO">JULIO</option>
+                <option value="AGOSTO">AGOSTO</option>
+                <option value="SEPTIEMBRE">SEPTIEMBRE</option>
+                <option value="OCTUBRE">OCTUBRE</option>
+                <option value="NOVIEMBRE">NOVIEMBRE</option>
+                <option value="DICIEMBRE" selected>DICIEMBRE</option>
+              </select>
+            </div>
+          </div>
+          <div class="row" style="gap:8px;padding-bottom:4px;">
+            <span class="pill VERDE">Verde: Validado</span>
+            <span class="pill ROJO">Rojo: Error o archivo incorrecto</span>
+          </div>
+        </div>
+
+        <!-- PASO 2: LOS CINCO LIBROS -->
+        <div class="sub-block">
+          <div class="step-title">Libros del período</div>
+          <div class="books5-cards" id="m1-cards"></div>
+          <input type="file" id="in-m1-bookfile" accept=".xlsx,.xlsm,.xlsb,.xls,.csv,.ods,.tsv,.txt,*/*">
+        </div>
+
+        <!-- CONFIGURACIÓN DE COLUMNAS SI EL FORMATO VARÍA -->
+        <div id="m1-mapping-modal" class="sub-block" hidden></div>
+
+        <!-- OBSERVACIONES DE VALIDACIÓN -->
+        <div id="m1-validation-summary"></div>
+
+        <!-- ACCIÓN PRINCIPAL -->
+        <div class="sub-block">
+          <div class="row" style="align-items:center;gap:12px;">
+            <button type="button" class="btn lg" id="btn-m1-process">Procesar</button>
+            <button type="button" class="btn lg ghost" id="btn-m1-annual">Imprimir Consolidado Anual</button>
+          </div>
+          <div id="m1-process-result" hidden></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================================
+         MÓDULO 2: DEBIDA DILIGENCIA
+         ========================================================================= -->
+    <section id="view-mod2" class="view-sec" hidden>
+      <div id="m2-container"></div>
+    </section>
+
+    <!-- MÓDULO 3: EXPEDIENTES Y OPERACIONES NOTARIALES -->
+    <section id="view-mod3" class="view-sec" hidden>
+      <div class="card">
+        <div class="card-h">
+          <h2>Expedientes Notariales</h2>
+          <div class="row">
+            <input type="search" id="f-m3-q" placeholder="Buscar acto o libro..." style="min-width:220px;">
+            <select id="f-m3-est">
+              <option value="">Todos los estados</option>
+              <option value="PRELIMINAR">Preliminar</option>
+              <option value="ABIERTO">Abierto</option>
+              <option value="EN_REVISION">En revisión</option>
+              <option value="CERRADO">Cerrado</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="split-2">
+          <div style="border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;">
+            <div style="padding:9px 12px;border-bottom:1px solid var(--line);font-weight:600;font-size:12px;color:var(--muted);" id="m3-list-count">0 expedientes</div>
+            <div class="list-box" style="border:0;border-radius:0;" id="m3-exp-list"></div>
+          </div>
+          <div id="m3-detail-panel">
+            <div class="empty">Selecciona un expediente de la lista.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MÓDULO 4: MATRICES DE RIESGO -->
+    <section id="view-mod4" class="view-sec" hidden>
+      <div class="card">
+        <div class="card-h">
+          <h2>Matrices de Riesgo</h2>
+          <div class="row">
+            <button type="button" class="btn sm ghost" id="btn-m4-excel">Exportar Excel</button>
+            <button type="button" class="btn sm ghost" onclick="window.print()">Imprimir PDF</button>
+          </div>
+        </div>
+        <div class="subtabs" id="m4-subtabs">
+          <button type="button" class="subtab active" data-m4="institucional">Matriz Institucional</button>
+          <button type="button" class="subtab" data-m4="individual">Riesgo Individual</button>
+          <button type="button" class="subtab" data-m4="historial">Historial</button>
+        </div>
+        <div id="m4-content"></div>
+      </div>
+    </section>
+
+    <!-- MÓDULO 5: ALERTAS Y MONITOREO -->
+    <section id="view-mod5" class="view-sec" hidden>
+      <div class="card">
+        <div class="card-h">
+          <h2>Alertas y Monitoreo</h2>
+          <div class="row">
+            <select id="f-m5-estado">
+              <option value="">Todos los estados</option>
+              <option value="PENDIENTE">Pendiente</option>
+              <option value="EN_ANALISIS">En análisis</option>
+              <option value="JUSTIFICADA">Justificada</option>
+              <option value="DESCARTADA">Descartada</option>
+              <option value="ESCALADA">Escalada</option>
+            </select>
+            <select id="f-m5-prio">
+              <option value="">Todas las prioridades</option>
+              <option value="ALTA">Alta</option>
+              <option value="MEDIA">Media</option>
+              <option value="BAJA">Baja</option>
+            </select>
+            <button type="button" class="btn sm" id="btn-m5-scan">Actualizar</button>
+          </div>
+        </div>
+        <div class="tbl-wrap" id="m5-alerts-table"></div>
+      </div>
+      <div class="card" id="m5-analysis-panel" hidden></div>
+    </section>
+
+    <!-- MÓDULO 6: REPORTES UAFE / UCAL -->
+    <section id="view-mod6" class="view-sec" hidden>
+      <div class="card">
+        <div class="card-h">
+          <h2>Reportes UAFE / UCAL</h2>
+        </div>
+        <form id="form-m6-new" class="row">
+          <div class="field"><label>Tipo de Reporte</label>
+            <select name="tipo_reporte" required>
+              <option value="ROS">ROS (Operaciones Sospechosas)</option>
+              <option value="RESU">RESU (Umbral ≥ USD 10,000)</option>
+              <option value="NO_ROS">NO ROS</option>
+              <option value="NO_RESU">NO RESU</option>
+              <option value="RIA">RIA (Informe Anual)</option>
+              <option value="ACTOS_NOTARIALES">Actos Notariales Exigibles</option>
+            </select>
+          </div>
+          <div class="field"><label>Período</label><input name="periodo" value="2026-12" required></div>
+          <div class="field"><label>Fecha límite</label><input type="date" name="fecha_vencimiento" required></div>
+          <div class="field"><label>Responsable</label><input name="responsable" value="Oficial de Cumplimiento" required></div>
+          <button type="submit" class="btn">Generar Borrador</button>
+        </form>
+        <div class="tbl-wrap" id="m6-reports-table"></div>
+      </div>
+      <div class="card" id="m6-detail-panel" hidden></div>
+    </section>
+
+    <!-- MÓDULO 7: GESTIÓN INSTITUCIONAL -->
+    <section id="view-mod7" class="view-sec" hidden>
+      <div class="card">
+        <div class="card-h">
+          <h2>Gestión Institucional</h2>
+        </div>
+        <form id="form-m7-new" class="row">
+          <div class="field"><label>Categoría</label>
+            <select name="categoria" required>
+              <option value="NOTARIA">Notaría / Notario</option>
+              <option value="OFICIAL">Oficial de Cumplimiento</option>
+              <option value="PERSONAL">Personal</option>
+              <option value="MANUAL">Manual de Prevención</option>
+              <option value="PLAN_ANUAL">Plan Anual</option>
+              <option value="CAPACITACION">Capacitación</option>
+              <option value="ACTA_CONTROL">Control Interno</option>
+              <option value="REQUERIMIENTO">Requerimiento</option>
+            </select>
+          </div>
+          <div class="field"><label>Título</label><input name="titulo" required style="min-width:200px;"></div>
+          <div class="field"><label>Versión</label><input name="version" value="1.0" style="width:76px;"></div>
+          <div class="field"><label>Vencimiento</label><input type="date" name="fecha_vencimiento"></div>
+          <div class="field"><label>Responsable</label><input name="responsable" value="Oficial de Cumplimiento"></div>
+          <div class="field"><label>Detalle</label><input name="detalle" placeholder="Observación"></div>
+          <button type="submit" class="btn">Registrar</button>
+        </form>
+        <div class="tbl-wrap" id="m7-table"></div>
+      </div>
+    </section>
+
+    <!-- MÓDULO 8: INFORMES Y ESTADÍSTICAS -->
+    <section id="view-mod8" class="view-sec" hidden>
+      <div class="card">
+        <div class="card-h">
+          <h2>Informes y Estadísticas</h2>
+          <div class="row">
+            <button type="button" class="btn sm" id="btn-m8-excel">Exportar Excel</button>
+            <button type="button" class="btn sm ghost" onclick="window.print()">Imprimir PDF</button>
+          </div>
+        </div>
+        <div class="row">
+          <div class="field" style="min-width:260px;"><label>Informe</label>
+            <select id="m8-report-type">
+              <option value="1">1. Informe mensual de operaciones</option>
+              <option value="2">2. Informe anual de gestión</option>
+              <option value="3">3. Informe de debida diligencia</option>
+              <option value="4">4. Informe de matrices institucionales</option>
+              <option value="5">5. Informe de riesgo individual</option>
+              <option value="6">6. Informe de señales de alerta</option>
+              <option value="7">7. Informe de operaciones inusuales</option>
+              <option value="8">8. Informe de reportes presentados</option>
+              <option value="9">9. Informe de cumplimiento</option>
+              <option value="10">10. Informe de capacitaciones</option>
+              <option value="11">11. Informe de expedientes</option>
+              <option value="12">12. Informe de requerimientos de autoridades</option>
+              <option value="13">13. Informe estadístico por período</option>
+              <option value="14">14. Informe de operaciones por cuantía</option>
+              <option value="15">15. Informe de intervinientes recurrentes</option>
+            </select>
+          </div>
+          <div class="field"><label>Año</label><input type="text" id="f-m8-anio" placeholder="2026" style="width:84px;"></div>
+          <div class="field"><label>Libro</label><select id="f-m8-libro"><option value="">Todos</option><option value="ARR">ARR</option><option value="CER">CER</option><option value="DIL">DIL</option><option value="PRO">PRO</option><option value="OTR">OTR</option></select></div>
+          <div class="field"><label>Buscar</label><input type="search" id="f-m8-q" placeholder="Acto o ID..."></div>
+        </div>
+        <div id="m8-kpis" class="kpi-grid"></div>
+        <div id="m8-output" class="tbl-wrap"></div>
+      </div>
+    </section>
+
+    <!-- SEGURIDAD, PARÁMETROS Y AUDITORÍA -->
+    <section id="view-seguridad" class="view-sec" hidden>
+      <div class="card">
+        <div class="card-h"><h3>Parámetros Normativos</h3></div>
+        <div id="seg-params" class="tbl-wrap"></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h3>Usuarios y Roles</h3></div>
+        <form id="form-seg-user" class="row">
+          <div class="field"><label>Usuario</label><input name="username" required></div>
+          <div class="field"><label>Nombre</label><input name="nombre" required></div>
+          <div class="field"><label>Rol</label>
+            <select name="rol">
+              <option value="Oficial de Cumplimiento">Oficial de Cumplimiento</option>
+              <option value="Notario">Notario</option>
+              <option value="Analista / Operador">Analista / Operador</option>
+              <option value="Auditor">Auditor</option>
+            </select>
+          </div>
+          <div class="field"><label>Contraseña</label><input name="pass" type="password" required></div>
+          <button type="submit" class="btn sm">Crear Usuario</button>
+        </form>
+        <div id="seg-users" class="tbl-wrap"></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h3>Bitácora de Auditoría</h3></div>
+        <div id="seg-audit" class="tbl-wrap"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const norm = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+  const usd = (n) => 'USD ' + Number(n || 0).toLocaleString('es-EC', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  const MESES_LISTA = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
+  const MES_NUM = { ENERO: '01', FEBRERO: '02', MARZO: '03', ABRIL: '04', MAYO: '05', JUNIO: '06', JULIO: '07', AGOSTO: '08', SEPTIEMBRE: '09', OCTUBRE: '10', NOVIEMBRE: '11', DICIEMBRE: '12' };
+  const NUM_MES = { '01': 'ENERO', '02': 'FEBRERO', '03': 'MARZO', '04': 'ABRIL', '05': 'MAYO', '06': 'JUNIO', '07': 'JULIO', '08': 'AGOSTO', '09': 'SEPTIEMBRE', '10': 'OCTUBRE', '11': 'NOVIEMBRE', '12': 'DICIEMBRE' };
+
+  const LIBROS_5 = [
+    { codigo: 'ARR', nombre: 'Libro de Arrendamientos', palabrasClave: ['arrendamiento', 'arr'] },
+    { codigo: 'CER', nombre: 'Libro de Certificaciones', palabrasClave: ['certificacion', 'cer', 'copia'] },
+    { codigo: 'DIL', nombre: 'Libro de Diligencias', palabrasClave: ['diligencia', 'dil', 'reconocimiento'] },
+    { codigo: 'PRO', nombre: 'Libro de Protocolos', palabrasClave: ['protocolo', 'pro', 'escritura'] },
+    { codigo: 'OTR', nombre: 'Libro de Otros Actos', palabrasClave: ['otro', 'otr', 'archivo'] }
+  ];
+
+  const DB_KEY = 'NOTARIA81_PLA_DEFINITIVO_V3';
+  const rawBufferCache = {};
+
+  const DEFAULT_DB = {
+    usuarios: [
+      { username: 'oficial.cumplimiento', nombre: 'Oficial de Cumplimiento — Notaría 81', rol: 'Oficial de Cumplimiento', pass: 'Notaria81*2026', activo: true },
+      { username: 'notario81', nombre: 'Notario Titular 81 de Guayaquil', rol: 'Notario', pass: 'Notaria81*2026', activo: true },
+      { username: 'operador1', nombre: 'Analista Notarial 1', rol: 'Analista / Operador', pass: 'Notaria81*2026', activo: true }
+    ],
+    parametros: [
+      { clave: 'UMBRAL_CONTROL_USD', nombre: 'Umbral cuantitativo de control y reporte (USD)', valor: 10000, fuente: 'Ley Orgánica de Prevención, Detección y Combate del Lavado de Activos / Resoluciones UAFE vigentes', articulo: 'Parámetro configurable según disposición sectorial notarial', vigencia: '2026-01-01', ambito: 'Notarías del Ecuador' },
+      { clave: 'UMBRAL_ACUMULADO_MENSUAL_USD', nombre: 'Umbral de cuantía acumulada por interviniente en mes (USD)', valor: 10000, fuente: 'Reglamento General / Resoluciones UAFE aplicables', articulo: 'Monitoreo de operaciones acumuladas', vigencia: '2026-01-01', ambito: 'Notarías del Ecuador' },
+      { clave: 'FRECUENCIA_RECURRENCIA_MES', nombre: 'Número de actos en el mismo período para alerta de recurrencia', valor: 3, fuente: 'Manual de Prevención PLA/FT — Notaría 81 de Guayaquil', articulo: 'Señales de alerta internas', vigencia: '2026-01-01', ambito: 'Notaría 81 de Guayaquil' }
+    ],
+    columnProfiles: {},
+    periodStaging: {},
+    historialCargas: [],
+    actos: [],
+    personas: [],
+    personasRevision: [],
+    expedientes: [],
+    matrizInstitucional: [
+      { factor: 'Usuarios / Intervinientes', variable: 'Perfil y condición PEP / Personas jurídicas complejas', indicador: '% intervinientes PEP o estructura compleja', prob: 2, imp: 4, peso: 20, control: 'Debida diligencia reforzada y verificación beneficiario final', ef: 3, mit: 'Solicitar declaración de beneficiario final y soporte documental' },
+      { factor: 'Geográfico', variable: 'Domicilio, nacionalidad y jurisdicción de fondos', indicador: 'Operaciones transfronterizas', prob: 2, imp: 4, peso: 15, control: 'Verificación de domicilio, RUC y origen de fondos', ef: 3, mit: 'Aplicar DD reforzada en operaciones internacionales' },
+      { factor: 'Productos y Servicios Notariales', variable: 'Compraventas, hipotecas, constituciones, poderes', indicador: '% actos traslaticios de dominio o mandato amplio', prob: 3, imp: 4, peso: 25, control: 'Revisión jurídica del objeto del acto y cuantía', ef: 3, mit: 'Monitoreo continuo de cuantías ≥ umbral' },
+      { factor: 'Operaciones', variable: 'Cuantía, fraccionamiento y medios de pago', indicador: 'Alertas por fraccionamiento o efectivo', prob: 2, imp: 5, peso: 25, control: 'Registro obligatorio de forma de pago, pagador y beneficiario', ef: 3, mit: 'Solicitar comprobantes bancarios en actos relevantes' },
+      { factor: 'Canales de Distribución', variable: 'Comparecencia presencial / apoderados', indicador: '% trámites mediante apoderados', prob: 2, imp: 3, peso: 15, control: 'Validación identidad y vigencia de poderes', ef: 4, mit: 'Verificar vigencia y alcance de poderes' }
+    ],
+    evaluacionesRiesgo: [],
+    alertas: [],
+    reportes: [],
+    institucional: [
+      { id: 1, categoria: 'NOTARIA', titulo: 'Notaría Octogésima Primera (81) del Cantón Guayaquil', version: '1.0', vencimiento: '', responsable: 'Notario Titular', detalle: 'Guayaquil, Guayas, Ecuador — Registro Institucional Base' },
+      { id: 2, categoria: 'OFICIAL', titulo: 'Designación y Registro de Oficial de Cumplimiento', version: '1.0', vencimiento: '2026-12-31', responsable: 'Oficial de Cumplimiento', detalle: 'Responsable del sistema PLA/FT ante UAFE / UCAL / CJ' },
+      { id: 3, categoria: 'MANUAL', titulo: 'Manual de Prevención de Lavado de Activos y Financiamiento de Delitos', version: '2026.1', vencimiento: '2026-12-31', responsable: 'Oficial de Cumplimiento', detalle: 'Actualizado conforme normativa notarial vigente' }
+    ],
+    auditoria: []
+  };
+
+  function loadDB() {
+    try {
+      const raw = localStorage.getItem(DB_KEY) || localStorage.getItem('NOTARIA81_PLA_DEFINITIVO_V2');
+      if (!raw) return JSON.parse(JSON.stringify(DEFAULT_DB));
+      return { ...JSON.parse(JSON.stringify(DEFAULT_DB)), ...JSON.parse(raw) };
+    } catch (_) {
+      return JSON.parse(JSON.stringify(DEFAULT_DB));
+    }
+  }
+
+  let db = loadDB();
+  let currentUser = null;
+  let currentView = 'dashboard';
+  let selPersonId = null;
+  let selExpId = null;
+  let m4Tab = 'institucional';
+  let activeUploadBook = 'ARR';
+
+  function compactDBForStorage() {
+    if (Array.isArray(db.auditoria) && db.auditoria.length > 150) db.auditoria = db.auditoria.slice(0, 150);
+    if (Array.isArray(db.personasRevision) && db.personasRevision.length > 200) db.personasRevision = db.personasRevision.slice(-200);
+  }
+
+  function saveDB() {
+    compactDBForStorage();
+    try {
+      localStorage.setItem(DB_KEY, JSON.stringify(db));
+    } catch (_) {
+      try {
+        if (Array.isArray(db.auditoria)) db.auditoria = db.auditoria.slice(0, 50);
+        (db.personas || []).forEach((per) => {
+          if (per.verificacionesListas) {
+            Object.values(per.verificacionesListas).forEach((v) => { if (v && v.imagenBase64) delete v.imagenBase64; });
+          }
+        });
+        localStorage.setItem(DB_KEY, JSON.stringify(db));
+      } catch (_) {}
+    }
+  }
+
+  function audit(modulo, accion, entidad, entidadId, detalle) {
+    db.auditoria.unshift({
+      id: db.auditoria.length + 1,
+      fecha: new Date().toISOString(),
+      usuario: currentUser ? currentUser.username : 'anonimo',
+      modulo, accion, entidad,
+      entidadId: String(entidadId || ''),
+      detalle: detalle || ''
+    });
+    if (db.auditoria.length > 500) db.auditoria.length = 500;
+    saveDB();
+  }
+
+  function getParam(clave, def) {
+    const p = db.parametros.find((x) => x.clave === clave);
+    return p ? p.valor : def;
+  }
+
+  /* ---------- LOGIN ---------- */
+  $('login-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const u = $('in-user').value.trim();
+    const p = $('in-pass').value;
+    const found = db.usuarios.find((x) => x.username === u && x.pass === p && x.activo);
+    if (!found) {
+      $('login-err').textContent = 'Usuario o contraseña incorrectos.';
+      $('login-err').hidden = false;
+      return;
+    }
+    currentUser = found;
+    $('login-err').hidden = true;
+    $('session-badge').textContent = `${found.nombre}`;
+    $('login-screen').hidden = true;
+    $('app-shell').hidden = false;
+    audit('SEGURIDAD', 'LOGIN', 'Usuario', found.username, 'Inicio de sesión');
+    goView('mod1');
+  });
+
+  $('btn-logout').addEventListener('click', () => {
+    audit('SEGURIDAD', 'LOGOUT', 'Usuario', currentUser?.username, 'Cierre de sesión');
+    currentUser = null;
+    $('app-shell').hidden = true;
+    $('login-screen').hidden = false;
+  });
+
+  window.goView = function (view) {
+    currentView = view;
+    document.querySelectorAll('#sidebar-nav button').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+    document.querySelectorAll('.view-sec').forEach((s) => { s.hidden = s.id !== 'view-' + view; });
+    if (view === 'dashboard') renderDashboard();
+    if (view === 'mod1') renderMod1();
+    if (view === 'mod2') renderMod2();
+    if (view === 'mod3') renderMod3();
+    if (view === 'mod4') renderMod4();
+    if (view === 'mod5') renderMod5();
+    if (view === 'mod6') renderMod6();
+    if (view === 'mod7') renderMod7();
+    if (view === 'mod8') renderMod8();
+    if (view === 'seguridad') renderSeguridad();
+  };
+
+  $('sidebar-nav').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-view]');
+    if (btn) goView(btn.dataset.view);
+  });
+
+  /* ---------- BUSCADOR GENERAL ---------- */
+  $('btn-global-search').addEventListener('click', () => {
+    const q = norm($('global-search').value.trim());
+    if (!q) return;
+    const actos = db.actos.filter((a) => norm(a.numeroActo).includes(q) || norm(a.tipoActo).includes(q) || a.intervinientes.some((i) => norm(i.nombre).includes(q) || norm(i.id).includes(q)));
+    const personas = db.personas.filter((p) => norm(p.identificacion).includes(q) || norm(p.nombres).includes(q));
+    $('global-search-results').innerHTML = `
+      <p style="margin:0 0 6px;"><strong>Personas (${personas.length}):</strong> ${personas.map((p) => `<a href="#" onclick="event.preventDefault();openPersonInMod2('${esc(p.id)}');">${esc(p.nombres)} (${esc(p.identificacion)})</a>`).join(' · ') || 'Ninguna'}</p>
+      <p style="margin:0;"><strong>Actos (${actos.length}):</strong> ${actos.map((a) => `<a href="#" onclick="event.preventDefault();selExpId='${esc(a.numeroActo)}';goView('mod3');">${esc(a.numeroActo)} (${esc(a.libro)})</a>`).join(' · ') || 'Ninguno'}</p>
+    `;
+    $('global-search-box').hidden = false;
+  });
+
+  window.openPersonInMod2 = function (personId) {
+    const umbral = Number(getParam('UMBRAL_CONTROL_USD', 10000));
+    const p = db.personas.find((x) => x.id === personId || x.identificacion === personId);
+    if (p && p.actosIds && p.actosIds.length) {
+      const act = db.actos.find((a) => a.numeroActo === p.actosIds[0]);
+      if (act) {
+        m2Book = act.libro;
+        m2Bucket = Number(act.cuantia || 0) > umbral ? 'URGENTES' : 'NO_URGENTES';
+        m2Tramite = act.numeroActo;
+        selPersonId = p.identificacion;
+        goView('mod2');
+        return;
+      }
+    }
+    selPersonId = personId;
+    goView('mod2');
+  };
+
+  /* ---------- RESPALDO JSON ---------- */
+  $('btn-backup-json').addEventListener('click', () => {
+    audit('SEGURIDAD', 'RESPALDO', 'BaseDatos', 'JSON', 'Exportación respaldo');
+    const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `Notaria81_PLA_Respaldo_${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  $('btn-restore-json').addEventListener('click', () => $('in-restore-file').click());
+  $('in-restore-file').addEventListener('change', (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        const parsed = JSON.parse(r.result);
+        if (!parsed.usuarios) throw new Error('Inválido');
+        db = parsed;
+        saveDB();
+        audit('SEGURIDAD', 'RESTAURACION', 'BaseDatos', f.name, 'Restauración respaldo');
+        alert('Respaldo restaurado correctamente.');
+        goView(currentView);
+      } catch (_) {
+        alert('Archivo inválido.');
+      }
+    };
+    r.readAsText(f);
+    e.target.value = '';
+  });
+
+  /* ---------- PANEL PRINCIPAL ---------- */
+  function renderDashboard() {
+    const hoy = new Date().toISOString().slice(0, 10);
+    const ddPend = db.personas.filter((p) => p.estadoDD !== 'COMPLETADA').length;
+    const ddComp = db.personas.filter((p) => p.estadoDD === 'COMPLETADA').length;
+    const alPend = db.alertas.filter((a) => a.estado === 'PENDIENTE').length;
+    const repPend = db.reportes.filter((r) => r.estado !== 'PRESENTADO').length;
+    const oblProx = db.institucional.filter((i) => i.vencimiento && i.vencimiento >= hoy).length;
+
+    const kpis = [
+      ['Actos registrados', db.actos.length, 'mod1', 'Ver índices'],
+      ['Debida diligencia', `${ddPend} pend.`, 'mod2', `${ddComp} completadas`],
+      ['Expedientes', db.expedientes.length, 'mod3', 'Carpeta por acto'],
+      ['Alertas pendientes', alPend, 'mod5', 'Monitoreo'],
+      ['Reportes UAFE', repPend, 'mod6', 'Por presentar'],
+      ['Gestión institucional', oblProx, 'mod7', 'Vigentes']
+    ];
+    $('dash-kpis').innerHTML = kpis.map(([lbl, val, v, sub]) => `
+      <div class="kpi" onclick="goView('${v}')">
+        <div class="lbl">${lbl}</div>
+        <div class="val">${val}</div>
+        <div class="sub">${sub}</div>
+      </div>
+    `).join('');
+
+    $('dash-books-summary').innerHTML = `<table>
+      <thead><tr><th>Libro</th><th>Descripción</th><th>Registros</th><th>Cuantía Total</th></tr></thead>
+      <tbody>${LIBROS_5.map((l) => {
+        const list = db.actos.filter((a) => a.libro === l.codigo);
+        const tot = list.reduce((s, x) => s + Number(x.cuantia || 0), 0);
+        return `<tr><td><strong>${l.codigo}</strong></td><td>${l.nombre}</td><td class="num">${list.length}</td><td class="num">${usd(tot)}</td></tr>`;
+      }).join('')}</tbody>
+    </table>`;
+  }
+
+  /* =========================================================================
+     MÓDULO 1: CARGA DE ÍNDICES NOTARIALES (ADAPTADO PARA TODOS LOS ARCHIVOS)
+     ========================================================================= */
+  function getPeriodKey() {
+    return `${$('m1-anio').value}_${$('m1-mes').value}`;
+  }
+
+  function ensurePeriodState(pkey) {
+    if (!db.periodStaging[pkey]) {
+      db.periodStaging[pkey] = {};
+      LIBROS_5.forEach((l) => {
+        db.periodStaging[pkey][l.codigo] = {
+          estado: 'PENDIENTE',
+          archivo: '',
+          fechaCarga: '',
+          headers: [],
+          registros: [],
+          errores: [],
+          duplicados: 0,
+          camposVacios: 0,
+          versionesAnteriores: []
+        };
+      });
+    }
+    return db.periodStaging[pkey];
+  }
+
+  function parseMoney(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : 0;
+    if (v == null || v instanceof Date) return 0;
+    let s = String(v).replace(/[^\d.,-]/g, '');
+    if (!s) return 0;
+    const lc = s.lastIndexOf(','), ld = s.lastIndexOf('.');
+    const cc = (s.match(/,/g) || []).length, dc = (s.match(/\./g) || []).length;
+    if (lc > -1 && ld > -1) s = lc > ld ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+    else if (lc > -1) s = (cc > 1 || s.length - lc - 1 === 3) ? s.replace(/,/g, '') : s.replace(',', '.');
+    else if (ld > -1 && (dc > 1 || s.length - ld - 1 === 3)) s = s.replace(/\./g, '');
+    const n = parseFloat(s);
+    return isNaN(n) ? 0 : n;
+  }
+
+  function normalizeDateValue(fv) {
+    if (fv === '' || fv == null) return '';
+    if (fv instanceof Date && !isNaN(fv)) return fv.toISOString().slice(0, 10);
+    if (typeof fv === 'number' && fv > 20000 && fv < 80000) {
+      const utcDays = Math.floor(fv - 25569);
+      const dt = new Date(utcDays * 86400 * 1000);
+      if (!isNaN(dt)) return dt.toISOString().slice(0, 10);
+    }
+    const s = String(fv).trim();
+    if (/^\d{4}[-/]\d{1,2}[-/]\d{1,2}/.test(s)) {
+      const m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+      return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+    }
+    if (/^\d{1,2}[-/]\d{1,2}[-/]\d{2,4}/.test(s)) {
+      const m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})/);
+      const y = m[3].length === 2 ? '20' + m[3] : m[3];
+      return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    }
+    const mesesMap = {
+      ene: '01', enero: '01', feb: '02', febrero: '02', mar: '03', marzo: '03',
+      abr: '04', abril: '04', may: '05', mayo: '05', jun: '06', junio: '06',
+      jul: '07', julio: '07', ago: '08', agosto: '08', sep: '09', sept: '09', septiembre: '09',
+      oct: '10', octubre: '10', nov: '11', noviembre: '11', dic: '12', diciembre: '12'
+    };
+    const mTxt = norm(s).match(/(\d{1,2})\s*(?:de\s*|[-/])\s*([a-z]{3,10})\s*(?:de(?:l)?\s*|[-/])\s*(\d{4})/);
+    if (mTxt && mesesMap[mTxt[2]]) {
+      return `${mTxt[3]}-${mesesMap[mTxt[2]]}-${mTxt[1].padStart(2, '0')}`;
+    }
+    return '';
+  }
+
+  function findBestHeaderRow(matrix) {
+    const keywords = /(acto|escritura|tramite|numero|nro|no\.?|repertorio|fecha|otorgamiento|tipo|objeto|contrato|cuantia|valor|monto|otorga|a favor|interviniente|compareciente|nombre|identificacion|cedula|ruc|solicitante|arrendador|arrendatario|diligencia|certificacion)/;
+    let bestIdx = 0;
+    let bestScore = -1;
+    const limit = Math.min(matrix.length, 30);
+    for (let i = 0; i < limit; i++) {
+      const row = matrix[i] || [];
+      const nonEmpty = row.filter((c) => String(c ?? '').trim() !== '');
+      if (nonEmpty.length < 2) continue;
+      let score = nonEmpty.length * 0.5;
+      nonEmpty.forEach((cell) => {
+        const txt = norm(cell);
+        if (keywords.test(txt)) score += 3;
+        if (/^\d{6,}$/.test(txt)) score -= 2;
+      });
+      if (score > bestScore) {
+        bestScore = score;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  }
+
+  function detectColumnsForBook(bookCode, headers, overrideMap) {
+    const hNorm = headers.map(norm);
+    const sig = headers.join('|');
+
+    if (overrideMap) {
+      db.columnProfiles[bookCode] = { signature: sig, map: overrideMap };
+      saveDB();
+      return { map: overrideMap };
+    }
+
+    let cActo = hNorm.findIndex((x) =>
+      /(escritura|tramite|numero|nro|no\.?|acto|diligencia|certific|arrendamiento|protocolo|codigo|folio|instrumento|repertorio|secuencia|orden)/.test(x) &&
+      !/(identificacion|cedula|ruc|nombre|cuantia|valor|fecha|estado|observacion|telefono|direccion)/.test(x)
+    );
+    if (cActo < 0) cActo = hNorm.findIndex((x) => /(no|nro|num|codigo|tramite|acto)/.test(x));
+    if (cActo < 0 && headers.length > 0) cActo = 0;
+
+    let cFecha = hNorm.findIndex((x) => /(fecha|fec|otorgamiento|autorizacion|celebracion|emision|suscripcion)/.test(x));
+    let cTipo = hNorm.findIndex((x) => /(objeto|tipo|acto|contrato|clase|detalle|naturaleza|concepto|materia|asunto|descripcion|extracto)/.test(x) && x !== hNorm[cActo]);
+    let cCuantia = hNorm.findIndex((x) => /(cuantia|precio|monto|valor|importe|canon|avaluo|estimacion|patrimonio|capital|total)/.test(x));
+
+    const pCols = [];
+    const usedIdCols = new Set();
+
+    for (let i = 0; i < hNorm.length; i++) {
+      if ([cActo, cFecha, cTipo, cCuantia].includes(i)) continue;
+      const h = hNorm[i];
+      const isNameCol = /(otorga|a favor|interviniente|compareciente|nombre|razon social|arrendador|arrendatario|solicitante|poderdante|apoderado|vendedor|comprador|donante|donatario|acreedor|deudor|mandante|mandatario|titular|usuario|actor|demandado|beneficiario|parte|cliente|persona)/.test(h) &&
+        !/(identificacion|cedula|ruc|pasaporte|documento|tipo id|nacionalidad|estado civil|domicilio|direccion|calidad|rol|participacion)/.test(h);
+
+      if (isNameCol) {
+        let idIdx = -1;
+        for (let j = i + 1; j <= Math.min(hNorm.length - 1, i + 4); j++) {
+          if (!usedIdCols.has(j) && /(identificacion|cedula|ruc|pasaporte|documento|nro doc|no doc|num doc|ci|id)/.test(hNorm[j])) {
+            idIdx = j;
+            usedIdCols.add(j);
+            break;
+          }
+        }
+        pCols.push([i, idIdx]);
+      }
+    }
+
+    for (let i = 0; i < hNorm.length; i++) {
+      if (usedIdCols.has(i) || [cActo, cFecha, cTipo, cCuantia].includes(i)) continue;
+      if (/(identificacion|cedula|ruc|pasaporte|documento)/.test(hNorm[i])) {
+        const prevName = i > 0 && ![cActo, cFecha, cTipo, cCuantia].includes(i - 1) && !usedIdCols.has(i - 1) ? i - 1 : -1;
+        pCols.push([prevName, i]);
+        usedIdCols.add(i);
+      }
+    }
+
+    const autoMap = { cActo, cFecha, cTipo, cCuantia, pCols };
+    db.columnProfiles[bookCode] = { signature: sig, map: autoMap };
+    saveDB();
+    return { map: autoMap };
+  }
+
+  function detectBookFromFileOrRows(fileName, rows) {
+    const fn = norm(fileName);
+    for (const l of LIBROS_5) {
+      const rx = new RegExp(`(^|[^a-z0-9])(${l.codigo.toLowerCase()}|${l.palabrasClave.join('|')})([^a-z0-9]|$)`);
+      if (rx.test(fn)) return l.codigo;
+    }
+    const sampleText = rows.slice(0, 25).flat().join(' ');
+    const letterToBook = { P: 'PRO', D: 'DIL', C: 'CER', A: 'ARR', O: 'OTR' };
+    const matchActo = sampleText.match(/20\d{7,9}([PDCAO])\d{3,}/);
+    if (matchActo && letterToBook[matchActo[1]]) return letterToBook[matchActo[1]];
+    return null;
+  }
+
+  function detectPeriodFromFileOrRows(fileName, rows) {
+    let detectedYear = null;
+    let detectedMonth = null;
+
+    const yMatch = fileName.match(/(20[1-3]\d)/);
+    if (yMatch) detectedYear = yMatch[1];
+
+    const fnNorm = norm(fileName);
+    for (const mName of MESES_LISTA) {
+      if (fnNorm.includes(norm(mName))) {
+        detectedMonth = mName;
+        break;
+      }
+    }
+    if (!detectedMonth) {
+      const ymMatch = fileName.match(/20[1-3]\d[-_](0[1-9]|1[0-2])/) || fileName.match(/(?:^|[^0-9])(0[1-9]|1[0-2])[-_]20[1-3]\d/);
+      if (ymMatch && NUM_MES[ymMatch[1]]) detectedMonth = NUM_MES[ymMatch[1]];
+    }
+
+    if (!detectedYear || !detectedMonth) {
+      const sample = rows.slice(0, 35).flat();
+      for (const cell of sample) {
+        const iso = normalizeDateValue(cell);
+        if (iso && iso.length >= 7) {
+          if (!detectedYear) detectedYear = iso.slice(0, 4);
+          if (!detectedMonth && NUM_MES[iso.slice(5, 7)]) detectedMonth = NUM_MES[iso.slice(5, 7)];
+          if (detectedYear && detectedMonth) break;
+        }
+      }
+    }
+    return { anio: detectedYear, mes: detectedMonth };
+  }
+
+  function detectBookMismatch(bookCode, fileName, rows) {
+    const detected = detectBookFromFileOrRows(fileName, rows);
+    if (detected && detected !== bookCode) {
+      return `El archivo "${fileName}" pertenece al libro ${detected} y lo estás subiendo en ${bookCode}.`;
+    }
+    return '';
+  }
+
+  function detectPeriodMismatch(anio, mes, fileName, rows, cFecha) {
+    const mesNum = MES_NUM[mes];
+    const expectedYM = `${anio}-${mesNum}`;
+    const yearInName = fileName.match(/(20[1-3]\d)/);
+    if (yearInName && yearInName[1] !== anio) {
+      return `El archivo indica el año ${yearInName[1]}, distinto al año seleccionado (${anio}).`;
+    }
+    for (const mName of MESES_LISTA) {
+      if (mName !== mes && norm(fileName).includes(norm(mName))) {
+        return `El archivo indica ${mName}, distinto al mes seleccionado (${mes}).`;
+      }
+    }
+    if (cFecha >= 0) {
+      let mismatchCount = 0, validDates = 0;
+      rows.slice(0, 40).forEach((r) => {
+        const iso = normalizeDateValue(r[cFecha]);
+        if (iso) {
+          validDates++;
+          if (!iso.startsWith(expectedYM)) mismatchCount++;
+        }
+      });
+      if (validDates > 0 && mismatchCount === validDates) {
+        return `Las fechas internas del archivo no corresponden a ${mes} ${anio}.`;
+      }
+    }
+    return '';
+  }
+
+  function validateAndStageBook(bookCode, fileName, headers, rows, overrideMap, targetAnio, targetMes) {
+    const anio = targetAnio || $('m1-anio').value;
+    const mes = targetMes || $('m1-mes').value;
+    const pkey = `${anio}_${mes}`;
+    const st = ensurePeriodState(pkey)[bookCode];
+
+    if (st.archivo && st.archivo !== fileName) {
+      st.versionesAnteriores.push({ archivo: st.archivo, fecha: st.fechaCarga, total: st.registros.length });
+    }
+
+    st.archivo = fileName;
+    st.fechaCarga = new Date().toISOString();
+    st.headers = headers;
+    st.errores = [];
+    st.registros = [];
+    st.duplicados = 0;
+    st.camposVacios = 0;
+    st.estado = 'CARGADO';
+
+    if (!headers.length || !rows.length) {
+      st.estado = 'ERROR';
+      st.errores.push({
+        archivo: fileName, libro: bookCode, registro: 'Archivo',
+        campo: 'Estructura', tipo: 'Archivo vacío o ilegible',
+        observacion: 'No contiene filas de datos.',
+        accion: `Verifica el archivo de ${bookCode}.`
+      });
+      saveDB();
+      return st;
+    }
+
+    const bookErr = detectBookMismatch(bookCode, fileName, rows);
+    if (bookErr) {
+      st.estado = 'ERROR';
+      st.errores.push({
+        archivo: fileName, libro: bookCode, registro: 'Archivo',
+        campo: 'Libro', tipo: 'Archivo incorrecto',
+        observacion: bookErr,
+        accion: `Sube el archivo en su libro correspondiente o usa "Subir varios archivos a la vez".`
+      });
+      saveDB();
+      return st;
+    }
+
+    const { map } = detectColumnsForBook(bookCode, headers, overrideMap);
+
+    const periodErr = detectPeriodMismatch(anio, mes, fileName, rows, map.cFecha);
+    if (periodErr) {
+      st.estado = 'ERROR';
+      st.errores.push({
+        archivo: fileName, libro: bookCode, registro: 'Período',
+        campo: 'Mes / Año', tipo: 'Período incorrecto',
+        observacion: periodErr,
+        accion: `Selecciona ${mes} ${anio} correctamente o usa la carga múltiple automática.`
+      });
+      saveDB();
+      return st;
+    }
+
+    const dataRows = rows.filter((r) => {
+      const joined = norm(r.join(' '));
+      return !/^(total|subtotal|resumen|elaborado por|revisado por|notaria octogesima)/.test(joined);
+    });
+
+    const grouped = new Map();
+    let lastActo = '';
+    dataRows.forEach((r, idx) => {
+      let num = String(r[map.cActo] ?? '').trim();
+      const hasOtherData = r.some((c, ci) => ci !== map.cActo && String(c ?? '').trim() !== '');
+      if (!num && hasOtherData && lastActo) {
+        num = lastActo;
+      } else if (num) {
+        lastActo = num;
+      }
+
+      if (!num) {
+        st.camposVacios++;
+        return;
+      }
+      if (!grouped.has(num)) grouped.set(num, []);
+      grouped.get(num).push({ row: r, rowNum: idx + 2 });
+    });
+
+    const seenInFile = new Set();
+    grouped.forEach((items, numActo) => {
+      if (seenInFile.has(numActo)) {
+        st.duplicados++;
+        return;
+      }
+      seenInFile.add(numActo);
+
+      let fechaStr = '', tipoActo = '', maxCuantia = 0, cuantiaComparable = false;
+      const intervinientes = [];
+      const seenInterv = new Set();
+      const rawFields = {};
+
+      items.forEach(({ row }) => {
+        headers.forEach((hName, cIdx) => {
+          const val = row[cIdx];
+          if (val !== '' && val != null) {
+            const vStr = val instanceof Date ? val.toISOString().slice(0, 10) : String(val).trim();
+            if (!rawFields[hName]) rawFields[hName] = vStr;
+            else if (!rawFields[hName].includes(vStr)) rawFields[hName] += ' | ' + vStr;
+          }
+        });
+
+        if (map.cFecha >= 0 && !fechaStr && row[map.cFecha] !== '' && row[map.cFecha] != null) {
+          fechaStr = normalizeDateValue(row[map.cFecha]);
+        }
+
+        if (map.cTipo >= 0 && row[map.cTipo] != null) {
+          const t = String(row[map.cTipo]).trim();
+          if (t && !tipoActo.includes(t)) tipoActo = tipoActo ? `${tipoActo} / ${t}` : t;
+        }
+
+        if (map.cCuantia >= 0 && row[map.cCuantia] !== '' && row[map.cCuantia] != null) {
+          const rawC = row[map.cCuantia];
+          const parsedC = parseMoney(rawC);
+          if (!(typeof rawC === 'string' && /[a-zA-Z]/.test(rawC.replace(/usd|\$|s\/n|na|n\/a|indeterminada|sin cuantia/gi, '')))) {
+            cuantiaComparable = true;
+            if (parsedC > maxCuantia) maxCuantia = parsedC;
+          }
+        }
+
+        map.pCols.forEach(([ni, ii]) => {
+          const nom = ni >= 0 ? String(row[ni] ?? '').trim() : '';
+          let idv = ii >= 0 ? String(row[ii] ?? '').trim() : '';
+          idv = idv.replace(/\.0$/, '');
+          if (/^\d{9}$/.test(idv) || /^\d{12}$/.test(idv)) idv = '0' + idv;
+          if (!nom && !idv) return;
+          const k = (idv || nom).toUpperCase();
+          if (!seenInterv.has(k)) {
+            seenInterv.add(k);
+            intervinientes.push({ nombre: nom, id: idv });
+          }
+        });
+      });
+
+      const yaExisteEnBD = db.actos.some((a) => a.libro === bookCode && a.numeroActo === numActo);
+      if (yaExisteEnBD) st.duplicados++;
+
+      st.registros.push({
+        libro: bookCode,
+        anio,
+        mes,
+        fecha: fechaStr || `${anio}-${MES_NUM[mes]}-01`,
+        numeroActo: numActo,
+        tipoActo: tipoActo || 'Acto Notarial',
+        cuantia: maxCuantia,
+        cuantiaComparable,
+        intervinientes,
+        rawFields,
+        tieneObservacion: !intervinientes.length || intervinientes.some((x) => !x.id),
+        yaExisteEnBD
+      });
+    });
+
+    if (st.registros.length === 0) {
+      st.estado = 'ERROR';
+      st.errores.push({
+        archivo: fileName, libro: bookCode, registro: 'Archivo',
+        campo: 'Registros', tipo: 'Sin registros válidos',
+        observacion: `No se pudieron extraer actos de "${fileName}". Usa "Columnas" si el formato es distinto.`,
+        accion: 'Revisar mapeo de columnas.'
+      });
+    } else {
+      st.estado = 'VALIDADO';
+    }
+    saveDB();
+    audit('MOD1_INDICES', 'VALIDAR', bookCode, fileName, `${mes} ${anio} -> ${st.estado} (${st.registros.length} reg.)`);
+    return st;
+  }
+
+  function renderMod1() {
+    const pkey = getPeriodKey();
+    const state = ensurePeriodState(pkey);
+
+    $('m1-cards').innerHTML = LIBROS_5.map((l) => {
+      const s = state[l.codigo];
+      let effEstado = s.estado;
+      if (s.archivo && effEstado !== 'VALIDADO' && effEstado !== 'ERROR') {
+        effEstado = (s.registros && s.registros.length > 0) ? 'VALIDADO' : 'ERROR';
+        s.estado = effEstado;
+      }
+
+      const badgeHtml = effEstado === 'VALIDADO'
+        ? `<span class="pill VERDE">Validado</span>`
+        : effEstado === 'ERROR'
+          ? `<span class="pill ROJO">Error</span>`
+          : '';
+
+      const cardStyle = effEstado === 'VALIDADO'
+        ? 'background:var(--ok-bg);border-color:#6EE7B7;'
+        : effEstado === 'ERROR'
+          ? 'background:var(--danger-bg);border-color:#FCA5A5;'
+          : '';
+
+      const statusLine = effEstado === 'VALIDADO'
+        ? `<div class="note" style="color:var(--ok);font-weight:600;">✓ ${s.registros.length} acto(s) listos</div>`
+        : effEstado === 'ERROR'
+          ? `<div class="note" style="color:var(--danger);font-weight:600;">✕ ${esc((s.errores && s.errores[0] && s.errores[0].observacion) || 'Error en archivo')}</div>`
+          : '';
+
+      const canRemap = Boolean(rawBufferCache[`${pkey}_${l.codigo}`]);
+
+      return `
+        <div class="bcard estado-${effEstado}" style="${cardStyle}">
+          <div class="bcard-top">
+            <div>
+              <div class="bcard-code">${l.codigo}</div>
+              <div class="bcard-sub">${l.nombre}</div>
+            </div>
+            ${badgeHtml}
+          </div>
+          <div class="bcard-file">${s.archivo ? esc(s.archivo) : 'Sin archivo'}</div>
+          ${statusLine}
+          <div class="row" style="margin-top:auto;gap:6px;">
+            <button type="button" class="btn sm ${effEstado === 'VALIDADO' ? 'ok' : (s.archivo ? 'ghost' : '')}" data-pick-book="${l.codigo}">
+              ${s.archivo ? 'Reemplazar' : 'Subir archivo'}
+            </button>
+            ${canRemap ? `<button type="button" class="btn sm ghost" data-remap-book="${l.codigo}">Columnas</button>` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    const allErrors = LIBROS_5.flatMap((l) => state[l.codigo].errores);
+    $('m1-validation-summary').innerHTML = allErrors.length ? `
+      <div class="sub-block">
+        <div class="step-title" style="color:var(--danger);">Observaciones detectadas (${allErrors.length})</div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>Libro</th><th>Archivo</th><th>Registro</th><th>Detalle</th><th>Acción</th></tr></thead>
+            <tbody>${allErrors.map((er) => `<tr>
+              <td><strong>${esc(er.libro)}</strong></td>
+              <td>${esc(er.archivo)}</td>
+              <td class="num">${esc(er.registro)}</td>
+              <td>${esc(er.observacion)}</td>
+              <td>${esc(er.accion)}</td>
+            </tr>`).join('')}</tbody>
+          </table>
+        </div>
+      </div>
+    ` : '';
+
+    const anio = $('m1-anio').value;
+    const mes = $('m1-mes').value;
+    const procBtn = $('btn-m1-process');
+    const isPeriodProcessed = db.historialCargas.some((h) => h.anio === anio && h.mes === mes);
+    if (procBtn) {
+      procBtn.innerHTML = isPeriodProcessed ? '✓ Procesado' : 'Procesar';
+      procBtn.className = isPeriodProcessed ? 'btn lg ok' : 'btn lg';
+    }
+  }
+
+  $('m1-anio').addEventListener('change', () => { $('m1-mapping-modal').hidden = true; renderMod1(); });
+  $('m1-mes').addEventListener('change', () => { $('m1-mapping-modal').hidden = true; renderMod1(); });
+
+  $('m1-cards').addEventListener('click', (e) => {
+    const remapBtn = e.target.closest('[data-remap-book]');
+    if (remapBtn) {
+      openColumnMapper(remapBtn.dataset.remapBook);
+      return;
+    }
+    const btn = e.target.closest('[data-pick-book]');
+    if (!btn) return;
+    activeUploadBook = btn.dataset.pickBook;
+    const pkey = getPeriodKey();
+    const st = ensurePeriodState(pkey)[activeUploadBook];
+    if (st.archivo && !confirm(`¿Reemplazar el archivo "${st.archivo}" de ${activeUploadBook}?`)) return;
+    $('in-m1-bookfile').click();
+  });
+
+  function openColumnMapper(bookCode) {
+    const pkey = getPeriodKey();
+    const cached = rawBufferCache[`${pkey}_${bookCode}`];
+    if (!cached) return;
+    const { headers, rows, fileName } = cached;
+    const currentMap = (db.columnProfiles[bookCode] && db.columnProfiles[bookCode].map) || { cActo: 0, cFecha: -1, cTipo: -1, cCuantia: -1, pCols: [] };
+    const firstP = currentMap.pCols[0] || [-1, -1];
+    const secondP = currentMap.pCols[1] || [-1, -1];
+
+    const opts = (selIdx) => `<option value="-1">-- No aplica --</option>` + headers.map((h, i) => `<option value="${i}"${i === selIdx ? ' selected' : ''}>${i + 1}. ${esc(h)}</option>`).join('');
+
+    const box = $('m1-mapping-modal');
+    box.hidden = false;
+    box.innerHTML = `
+      <div class="row" style="justify-content:space-between;align-items:center;">
+        <div class="step-title">Ajustar columnas para ${esc(bookCode)} (${esc(fileName)})</div>
+        <button type="button" class="btn sm ghost" id="btn-close-mapper">Cerrar</button>
+      </div>
+      <div class="map-grid">
+        <div class="field"><label>N° Acto / Escritura</label><select id="map-acto">${opts(currentMap.cActo)}</select></div>
+        <div class="field"><label>Fecha</label><select id="map-fecha">${opts(currentMap.cFecha)}</select></div>
+        <div class="field"><label>Tipo de Acto / Objeto</label><select id="map-tipo">${opts(currentMap.cTipo)}</select></div>
+        <div class="field"><label>Cuantía / Valor</label><select id="map-cuantia">${opts(currentMap.cCuantia)}</select></div>
+        <div class="field"><label>Interviniente 1 (Nombre)</label><select id="map-p1n">${opts(firstP[0])}</select></div>
+        <div class="field"><label>Interviniente 1 (Cédula/RUC)</label><select id="map-p1i">${opts(firstP[1])}</select></div>
+        <div class="field"><label>Interviniente 2 (Nombre)</label><select id="map-p2n">${opts(secondP[0])}</select></div>
+        <div class="field"><label>Interviniente 2 (Cédula/RUC)</label><select id="map-p2i">${opts(secondP[1])}</select></div>
+      </div>
+      <div><button type="button" class="btn sm" id="btn-apply-mapper">Aplicar mapeo y revalidar</button></div>
+    `;
+
+    $('btn-close-mapper').addEventListener('click', () => { box.hidden = true; });
+    $('btn-apply-mapper').addEventListener('click', () => {
+      const pCols = [];
+      const p1n = +$('map-p1n').value, p1i = +$('map-p1i').value;
+      const p2n = +$('map-p2n').value, p2i = +$('map-p2i').value;
+      if (p1n >= 0 || p1i >= 0) pCols.push([p1n, p1i]);
+      if (p2n >= 0 || p2i >= 0) pCols.push([p2n, p2i]);
+      const customMap = {
+        cActo: +$('map-acto').value,
+        cFecha: +$('map-fecha').value,
+        cTipo: +$('map-tipo').value,
+        cCuantia: +$('map-cuantia').value,
+        pCols
+      };
+      validateAndStageBook(bookCode, fileName, headers, rows, customMap);
+      box.hidden = true;
+      renderMod1();
+    });
+  }
+
+  function parseDelimitedText(text) {
+    const lines = String(text || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').filter((l) => l.trim() !== '');
+    if (!lines.length) return [];
+    const seps = ['\t', ';', ',', '|'];
+    let bestSep = '\t', bestScore = -1;
+    for (const sep of seps) {
+      const counts = lines.slice(0, 15).map((ln) => ln.split(sep).length);
+      const avg = counts.reduce((a, b) => a + b, 0) / counts.length;
+      if (avg > 1 && avg > bestScore) { bestScore = avg; bestSep = sep; }
+    }
+    return lines.map((ln) => {
+      const out = [];
+      let cur = '', inQ = false;
+      for (let i = 0; i < ln.length; i++) {
+        const ch = ln[i];
+        if (ch === '"') inQ = !inQ;
+        else if (ch === bestSep && !inQ) { out.push(cur.trim()); cur = ''; }
+        else cur += ch;
+      }
+      out.push(cur.trim());
+      return out;
+    });
+  }
+
+  function extractMatrixFromHtmlString(htmlStr) {
+    try {
+      const wb = XLSX.read(htmlStr, { type: 'string', cellDates: true, raw: false });
+      if (wb && wb.SheetNames && wb.SheetNames.length) {
+        const m = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' });
+        const clean = m.filter((r) => r.some((c) => String(c ?? '').trim() !== ''));
+        if (clean.length) return clean;
+      }
+    } catch (_) {}
+    const doc = new DOMParser().parseFromString(htmlStr, 'text/html');
+    const trs = Array.from(doc.querySelectorAll('tr'));
+    return trs.map((tr) => Array.from(tr.querySelectorAll('th, td')).map((td) => td.textContent.replace(/\s+/g, ' ').trim()))
+      .filter((r) => r.some((c) => c !== ''));
+  }
+
+  function decodeBufferToMatrix(arrayBuffer) {
+    const u8 = new Uint8Array(arrayBuffer);
+    const modes = [
+      () => XLSX.read(arrayBuffer, { type: 'array', cellDates: true, raw: false }),
+      () => {
+        let bin = '';
+        for (let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]);
+        return XLSX.read(bin, { type: 'binary', cellDates: true, raw: false });
+      }
+    ];
+    for (const fnMode of modes) {
+      try {
+        const wb = fnMode();
+        if (wb && wb.SheetNames && wb.SheetNames.length) {
+          let bestMatrix = [];
+          for (const sname of wb.SheetNames) {
+            const m = XLSX.utils.sheet_to_json(wb.Sheets[sname], { header: 1, raw: true, defval: '' });
+            const nonEmpty = m.filter((r) => r.some((c) => String(c ?? '').trim() !== ''));
+            if (nonEmpty.length > bestMatrix.length) bestMatrix = nonEmpty;
+          }
+          if (bestMatrix.length) return bestMatrix;
+        }
+      } catch (_) {}
+    }
+
+    let textUtf8 = '', textLatin = '';
+    try { textUtf8 = new TextDecoder('utf-8', { fatal: false }).decode(u8); } catch (_) {}
+    try { textLatin = new TextDecoder('latin1').decode(u8); } catch (_) {}
+    const text = textUtf8.includes('\ufffd') && textLatin ? textLatin : (textUtf8 || textLatin);
+
+    if (/<(?:table|html|!doctype|tr|td)/i.test(text)) {
+      const htmlGrid = extractMatrixFromHtmlString(text);
+      if (htmlGrid.length) return htmlGrid;
+    }
+
+    try {
+      const wbStr = XLSX.read(text, { type: 'string', cellDates: true, raw: false });
+      if (wbStr && wbStr.SheetNames && wbStr.SheetNames.length) {
+        const m = XLSX.utils.sheet_to_json(wbStr.Sheets[wbStr.SheetNames[0]], { header: 1, raw: true, defval: '' });
+        const clean = m.filter((r) => r.some((c) => String(c ?? '').trim() !== ''));
+        if (clean.length) return clean;
+      }
+    } catch (_) {}
+
+    return parseDelimitedText(text);
+  }
+
+  function processSingleFileForBook(file, forcedBook, autoRoutePeriod) {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onerror = () => resolve({ ok: false, file: file.name, msg: 'Error de lectura' });
+      reader.onload = () => {
+        try {
+          const matrix = decodeBufferToMatrix(reader.result);
+          if (!matrix || !matrix.length) {
+            resolve({ ok: false, file: file.name, msg: 'Archivo vacío' });
+            return;
+          }
+          const hi = findBestHeaderRow(matrix);
+          const headers = (matrix[hi] || []).map((c, idx) => String(c ?? '').trim() || `Columna_${idx + 1}`);
+          const rows = matrix.slice(hi + 1).filter((r) => r.some((c) => String(c ?? '').trim() !== ''));
+
+          const bookCode = forcedBook || detectBookFromFileOrRows(file.name, rows);
+          if (!bookCode) {
+            resolve({ ok: false, file: file.name, msg: 'No se pudo identificar el libro (ARR, CER, DIL, PRO, OTR)' });
+            return;
+          }
+
+          let anio = $('m1-anio').value;
+          let mes = $('m1-mes').value;
+          if (autoRoutePeriod) {
+            const det = detectPeriodFromFileOrRows(file.name, rows);
+            if (det.anio) anio = det.anio;
+            if (det.mes) mes = det.mes;
+          }
+
+          rawBufferCache[`${anio}_${mes}_${bookCode}`] = { headers, rows, fileName: file.name };
+          const st = validateAndStageBook(bookCode, file.name, headers, rows, null, anio, mes);
+          resolve({ ok: st.estado === 'VALIDADO', file: file.name, bookCode, anio, mes, count: st.registros.length, msg: st.estado === 'VALIDADO' ? 'OK' : (st.errores[0]?.observacion || 'Error') });
+        } catch (err) {
+          resolve({ ok: false, file: file.name, msg: err?.message || 'Formato inválido' });
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    });
+  }
+
+  $('in-m1-bookfile').addEventListener('change', async (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    await processSingleFileForBook(f, activeUploadBook, false);
+    renderMod1();
+    e.target.value = '';
+  });
+
+  $('btn-m1-batch').addEventListener('click', () => $('in-m1-batchfiles').click());
+  $('in-m1-batchfiles').addEventListener('change', async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    const results = [];
+    for (const f of files) {
+      const res = await processSingleFileForBook(f, null, true);
+      results.push(res);
+    }
+    const lastOk = [...results].reverse().find((r) => r.ok);
+    if (lastOk) {
+      $('m1-anio').value = lastOk.anio;
+      $('m1-mes').value = lastOk.mes;
+    }
+    const okCount = results.filter((r) => r.ok).length;
+    const resBox = $('m1-process-result');
+    resBox.hidden = false;
+    resBox.className = okCount === results.length ? 'alert-msg ok' : 'alert-msg warn';
+    resBox.innerHTML = `Lote procesado: <strong>${okCount} de ${results.length}</strong> archivo(s) clasificados automáticamente por libro, mes y año.` +
+      (results.some((r) => !r.ok) ? `<br><span class="note">Con observaciones: ${results.filter((r) => !r.ok).map((r) => `${esc(r.file)} (${esc(r.msg)})`).join(' · ')}</span>` : '');
+    renderMod1();
+    e.target.value = '';
+  });
+
+  function buildMonthlyExcelWorkbook(anio, mes, state) {
+    const wb = XLSX.utils.book_new();
+    const umbral = Number(getParam('UMBRAL_CONTROL_USD', 10000));
+    const validBooks = LIBROS_5.filter((l) => state[l.codigo].estado === 'VALIDADO');
+    const allRecords = validBooks.flatMap((l) => state[l.codigo].registros);
+
+    const extraKeys = new Set();
+    allRecords.forEach((r) => Object.keys(r.rawFields || {}).forEach((k) => extraKeys.add(k)));
+
+    const hoja1 = allRecords.map((r) => {
+      const base = {
+        'Libro de origen': r.libro,
+        'Año': r.anio,
+        'Mes': r.mes,
+        'Fecha': r.fecha || '',
+        'Número de acto': r.numeroActo,
+        'Tipo de acto': r.tipoActo || '',
+        'Cuantía': r.cuantiaComparable ? r.cuantia : '',
+        'Intervinientes': r.intervinientes.map((i) => i.nombre).filter(Boolean).join(' ; '),
+        'Identificación de cada interviniente': r.intervinientes.map((i) => i.id || 'SIN_ID').join(' ; '),
+        'Estado Validación': r.tieneObservacion ? 'CON OBSERVACIÓN / REVISAR' : 'COMPLETO'
+      };
+      extraKeys.forEach((k) => { if (!(k in base)) base[k] = r.rawFields[k] ?? ''; });
+      return base;
+    });
+    const ws1 = XLSX.utils.json_to_sheet(hoja1.length ? hoja1 : [{ Mensaje: 'Sin registros procesados' }]);
+    ws1['!autofilter'] = { ref: ws1['!ref'] };
+    XLSX.utils.book_append_sheet(wb, ws1, 'CONSOLIDADO GENERAL');
+
+    const hoja2 = LIBROS_5.map((l) => {
+      const s = state[l.codigo];
+      const regs = s.registros || [];
+      const conCuantia = regs.filter((r) => r.cuantiaComparable && r.cuantia > 0);
+      const totalCuantia = conCuantia.reduce((acc, r) => acc + r.cuantia, 0);
+      return {
+        'Libro': `${l.codigo} — ${l.nombre}`,
+        'Cantidad de registros': regs.length,
+        'Actos con cuantía': conCuantia.length,
+        'Total de cuantías': Number(totalCuantia.toFixed(2)),
+        'Procesados': s.estado === 'VALIDADO' ? regs.length : 0,
+        'Observaciones': s.errores.length
+      };
+    });
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(hoja2), 'RESUMEN POR LIBRO');
+
+    const hoja3 = allRecords
+      .filter((r) => r.cuantiaComparable && r.cuantia > 0)
+      .sort((a, b) => b.cuantia - a.cuantia)
+      .map((r) => ({
+        'Libro': r.libro,
+        'Fecha': r.fecha || '',
+        'Número de acto': r.numeroActo,
+        'Tipo de acto': r.tipoActo || '',
+        'Cuantía': r.cuantia,
+        'Intervinientes': r.intervinientes.map((i) => `${i.nombre} (${i.id || 'S/ID'})`).join(' ; '),
+        'Criterio': r.cuantia >= umbral ? `Igual o superior a USD ${umbral}` : `Inferior a USD ${umbral}`
+      }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(hoja3.length ? hoja3 : [{ Observacion: 'Sin operaciones con cuantía' }]), 'OPERACIONES POR CUANTÍA');
+
+    const mapInterv = new Map();
+    const hoja4 = [];
+    allRecords.forEach((r) => {
+      r.intervinientes.forEach((iv) => {
+        const cleanId = String(iv.id || '').trim().toUpperCase();
+        const validId = /^\d{10}$/.test(cleanId) || /^\d{13}$/.test(cleanId) || (cleanId.length >= 6 && !cleanId.startsWith('SIN'));
+        if (!validId) {
+          hoja4.push({ 'Identificación': cleanId || 'INCOMPLETA', 'Nombre': iv.nombre || 'SIN NOMBRE', 'Actos': 1, 'Libros': r.libro, 'Detalle': r.numeroActo });
+          return;
+        }
+        if (!mapInterv.has(cleanId)) {
+          mapInterv.set(cleanId, { id: cleanId, nombres: new Set([iv.nombre]), actos: new Set([r.numeroActo]), libros: new Set([r.libro]) });
+        } else {
+          const entry = mapInterv.get(cleanId);
+          if (iv.nombre) entry.nombres.add(iv.nombre);
+          entry.actos.add(r.numeroActo);
+          entry.libros.add(r.libro);
+        }
+      });
+    });
+    mapInterv.forEach((entry) => {
+      hoja4.unshift({
+        'Identificación': entry.id,
+        'Nombre': Array.from(entry.nombres).filter(Boolean).join(' / '),
+        'Actos': entry.actos.size,
+        'Libros': Array.from(entry.libros).join(', '),
+        'Detalle': Array.from(entry.actos).join(', ')
+      });
+    });
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(hoja4.length ? hoja4 : [{ Observacion: 'Sin intervinientes' }]), 'INTERVINIENTES');
+
+    const allErrs = LIBROS_5.flatMap((l) => state[l.codigo].errores);
+    const hoja5 = allErrs.map((er) => ({ 'Archivo': er.archivo, 'Libro': er.libro, 'Registro': er.registro, 'Observación': er.observacion, 'Acción': er.accion }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(hoja5.length ? hoja5 : [{ Estado: 'Sin observaciones' }]), 'ERRORES Y OBSERVACIONES');
+
+    return wb;
+  }
+
+  function feedOtherModulesFromPeriod(anio, mes, state) {
+    const validBooks = LIBROS_5.filter((l) => state[l.codigo].estado === 'VALIDADO');
+    const allRecords = validBooks.flatMap((l) => state[l.codigo].registros);
+    const umbral = Number(getParam('UMBRAL_CONTROL_USD', 10000));
+
+    allRecords.forEach((r) => {
+      const idxActo = db.actos.findIndex((a) => a.libro === r.libro && a.numeroActo === r.numeroActo);
+      const actoRec = {
+        libro: r.libro,
+        anio: r.anio,
+        mes: r.mes,
+        fecha: r.fecha || `${anio}-${MES_NUM[mes]}-01`,
+        numeroActo: r.numeroActo,
+        tipoActo: r.tipoActo || 'Por definir',
+        cuantia: r.cuantia,
+        requiereControl: r.cuantia >= umbral,
+        intervinientes: r.intervinientes
+      };
+      if (idxActo >= 0) db.actos[idxActo] = actoRec;
+      else db.actos.push(actoRec);
+
+      const esPrioritarioDD = (r.libro === 'PRO' || r.libro === 'DIL') && Number(r.cuantia || 0) > 10000;
+
+      const personasIds = [];
+      r.intervinientes.forEach((iv) => {
+        const cleanId = String(iv.id || '').trim().toUpperCase();
+        const validId = /^\d{10}$/.test(cleanId) || /^\d{13}$/.test(cleanId) || (cleanId.length >= 6 && !cleanId.startsWith('SIN'));
+        if (!validId) {
+          db.personasRevision.push({ fecha: new Date().toISOString(), libro: r.libro, acto: r.numeroActo, nombre: iv.nombre, idRaw: cleanId });
+          return;
+        }
+        personasIds.push(cleanId);
+        let p = db.personas.find((x) => x.identificacion === cleanId);
+        const isJur = (cleanId.length === 13 && (cleanId[2] === '9' || cleanId[2] === '6')) || /(S\.?A\.?S?|C[IÍ]A\.?|LTDA\.?|CORPORACI|EMPRESA|BANCO)/i.test(iv.nombre || '');
+        const actoLink = { numeroActo: r.numeroActo, libro: r.libro, cuantia: Number(r.cuantia || 0), fecha: actoRec.fecha, tipoActo: actoRec.tipoActo };
+        if (!p) {
+          p = {
+            id: cleanId,
+            identificacion: cleanId,
+            nombres: iv.nombre || 'Sin nombre',
+            tipoPersona: isJur ? 'JURIDICA' : 'NATURAL',
+            tipoId: /^\d{10}$/.test(cleanId) ? 'CEDULA' : /^\d{13}$/.test(cleanId) ? 'RUC' : 'PASAPORTE_OTRO',
+            nacionalidad: 'Ecuatoriana',
+            domicilio: '', estadoCivil: '', ocupacion: '', actividadEconomica: '',
+            patrimonio: '', ingresos: 0, egresos: 0, origenFondos: '',
+            beneficiarioFinal: isJur ? '' : 'El mismo compareciente',
+            esPep: false, detallePep: '', representantes: '', observaciones: '',
+            ddPrioritaria: esPrioritarioDD,
+            nivelDD: esPrioritarioDD ? 'REFORZADA' : 'OPCIONAL',
+            requisitosDD: {},
+            estadoDD: esPrioritarioDD ? 'PENDIENTE' : 'NO_APLICA_OPCIONAL',
+            nivelRiesgo: 'PENDIENTE', puntajeRiesgo: 0,
+            actosIds: [r.numeroActo],
+            actosDetalle: [actoLink],
+            maxCuantia: Number(r.cuantia || 0),
+            historial: []
+          };
+          db.personas.push(p);
+        } else {
+          p.actosDetalle = p.actosDetalle || [];
+          const existingIdx = p.actosDetalle.findIndex((x) => x.numeroActo === r.numeroActo);
+          if (existingIdx >= 0) p.actosDetalle[existingIdx] = actoLink;
+          else p.actosDetalle.push(actoLink);
+          if (!p.actosIds.includes(r.numeroActo)) p.actosIds.push(r.numeroActo);
+          const allAmounts = p.actosDetalle.map((x) => Number(x.cuantia || 0));
+          p.maxCuantia = Math.max(Number(p.maxCuantia || 0), ...allAmounts);
+          if (esPrioritarioDD) {
+            p.ddPrioritaria = true;
+            p.nivelDD = 'REFORZADA';
+            if (p.estadoDD === 'NO_APLICA_OPCIONAL') p.estadoDD = 'PENDIENTE';
+          }
+        }
+      });
+
+      if (!db.expedientes.some((e) => e.numeroActo === r.numeroActo)) {
+        const faltantesExp = [];
+        if (!r.fecha) faltantesExp.push('Fecha');
+        if (!r.tipoActo) faltantesExp.push('Tipo de acto');
+        if (!personasIds.length) faltantesExp.push('Intervinientes');
+        faltantesExp.push('Forma de pago y origen de fondos');
+
+        db.expedientes.push({
+          numeroActo: r.numeroActo,
+          fecha: actoRec.fecha,
+          libroCodigo: r.libro,
+          libroNombre: `${r.libro} (${mes} ${anio})`,
+          tipoActo: actoRec.tipoActo,
+          cuantia: r.cuantia,
+          personasIds,
+          formaPago: '', pagador: '', beneficiario: '', origenFondos: '', destinoFondos: '',
+          infoEconomica: '', observaciones: '', resultadoAnalisis: '',
+          estado: 'PRELIMINAR',
+          faltantesRevision: faltantesExp,
+          documentos: [],
+          historial: []
+        });
+      }
+
+      if (r.cuantia >= umbral) {
+        const key = `UMBRAL_${r.numeroActo}`;
+        if (!db.alertas.some((a) => a.uniqueKey === key)) {
+          db.alertas.unshift({
+            id: 'AL-' + String(db.alertas.length + 1).padStart(4, '0'),
+            uniqueKey: key,
+            fecha: new Date().toISOString(),
+            personaId: personasIds[0] || '',
+            personaNombre: r.intervinientes.map((x) => x.nombre).join(', '),
+            actoNumero: r.numeroActo,
+            regla: 'R01_UMBRAL',
+            prioridad: 'ALTA',
+            motivo: `Acto en ${r.libro} por ${usd(r.cuantia)} (≥ ${usd(umbral)}).`,
+            estado: 'PENDIENTE',
+            analisisHumano: '', decision: '', responsable: ''
+          });
+        }
+      }
+    });
+  }
+
+  $('btn-m1-process').addEventListener('click', () => {
+    const anio = $('m1-anio').value;
+    const mes = $('m1-mes').value;
+    const pkey = getPeriodKey();
+    const state = ensurePeriodState(pkey);
+
+    const validBooks = LIBROS_5.filter((l) => state[l.codigo].estado === 'VALIDADO');
+    if (!validBooks.length) {
+      alert('Carga y valida al menos un libro antes de procesar.');
+      return;
+    }
+
+    feedOtherModulesFromPeriod(anio, mes, state);
+
+    const fileName = `CONSOLIDADO_INDICES_${anio}_${mes}.xlsx`;
+    const totalRegs = validBooks.reduce((s, l) => s + state[l.codigo].registros.length, 0);
+    const prevIdx = db.historialCargas.findIndex((h) => h.anio === anio && h.mes === mes);
+    const entry = {
+      anio, mes, pkey,
+      fechaCarga: new Date().toISOString(),
+      librosCargados: validBooks.map((l) => l.codigo).join(', '),
+      cantidadRegistros: totalRegs,
+      usuario: currentUser?.username || 'sistema',
+      archivoConsolidado: fileName
+    };
+    if (prevIdx >= 0) db.historialCargas[prevIdx] = entry;
+    else db.historialCargas.unshift(entry);
+
+    saveDB();
+    audit('MOD1_INDICES', 'PROCESAR', 'Periodo', pkey, `${totalRegs} registros procesados`);
+
+    // Sincronizar período por defecto para cuando el usuario entre manualmente al Módulo 2
+    m2Anio = anio;
+    m2Mes = mes;
+
+    const resBox = $('m1-process-result');
+    resBox.hidden = false;
+    resBox.className = 'alert-msg ok';
+    resBox.innerHTML = `<strong>✓ Procesado:</strong> ${totalRegs} registro(s) de <strong>${esc(mes)} ${esc(anio)}</strong> guardados correctamente.`;
+    renderMod1();
+  });
+
+  $('btn-m1-annual').addEventListener('click', () => {
+    const anio = $('m1-anio').value;
+    const resBox = $('m1-process-result');
+
+    // Verificar si todos los meses del año están completos (procesados y con los 5 libros validados o cargados)
+    const mesesIncompletos = [];
+    const detalleIncompletos = [];
+    const uniqueActos = new Map();
+    const resumenMes = [];
+
+    MESES_LISTA.forEach((mes) => {
+      const pkey = `${anio}_${mes}`;
+      const st = db.periodStaging[pkey];
+      const fueProcesado = db.historialCargas.some((h) => h.anio === anio && h.mes === mes);
+      const validBooks = st ? LIBROS_5.filter((l) => st[l.codigo] && st[l.codigo].estado === 'VALIDADO') : [];
+
+      if (!st || !validBooks.length || !fueProcesado) {
+        mesesIncompletos.push(mes);
+        detalleIncompletos.push(`${mes} (sin procesar)`);
+      } else if (validBooks.length < LIBROS_5.length) {
+        const faltanLibros = LIBROS_5.filter((l) => !st[l.codigo] || st[l.codigo].estado !== 'VALIDADO').map((l) => l.codigo);
+        mesesIncompletos.push(mes);
+        detalleIncompletos.push(`${mes} (faltan: ${faltanLibros.join(', ')})`);
+      }
+
+      if (st) {
+        let countMes = 0, montoMes = 0;
+        LIBROS_5.forEach((l) => {
+          const b = st[l.codigo];
+          if (!b || b.estado !== 'VALIDADO') return;
+          b.registros.forEach((r) => {
+            const k = `${r.libro}_${r.numeroActo}`;
+            if (!uniqueActos.has(k)) {
+              uniqueActos.set(k, r);
+              countMes++;
+              montoMes += r.cuantia || 0;
+            }
+          });
+        });
+        if (countMes > 0) resumenMes.push({ Año: anio, Mes: mes, 'Actos': countMes, 'Total Cuantías': Number(montoMes.toFixed(2)) });
+      }
+    });
+
+    if (mesesIncompletos.length > 0) {
+      resBox.hidden = false;
+      resBox.className = 'alert-msg warn';
+      resBox.innerHTML = `<strong>No se puede imprimir el Consolidado Anual de ${esc(anio)}:</strong> aún no están completos todos los meses del año.<br><span class="note" style="color:inherit;">Meses pendientes o incompletos (${mesesIncompletos.length}/12): <strong>${esc(detalleIncompletos.join(' · '))}</strong>.</span>`;
+      return;
+    }
+
+    const records = Array.from(uniqueActos.values());
+    if (!records.length) {
+      resBox.hidden = false;
+      resBox.className = 'alert-msg warn';
+      resBox.innerHTML = `No existen registros procesados para el año ${esc(anio)}.`;
+      return;
+    }
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(records.map((r) => ({
+      'Libro': r.libro, 'Año': r.anio, 'Mes': r.mes, 'Fecha': r.fecha,
+      'Número de acto': r.numeroActo, 'Tipo de acto': r.tipoActo, 'Cuantía': r.cuantia,
+      'Intervinientes': r.intervinientes.map((i) => i.nombre).join(' ; '),
+      'Identificación': r.intervinientes.map((i) => i.id).join(' ; ')
+    }))), 'CONSOLIDADO ANUAL');
+    if (resumenMes.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resumenMes), 'RESUMEN POR MES');
+
+    const annualFile = `CONSOLIDADO_ANUAL_INDICES_${anio}.xlsx`;
+    XLSX.writeFile(wb, annualFile);
+    audit('MOD1_INDICES', 'CONSOLIDADO_ANUAL', 'Anio', anio, annualFile);
+
+    resBox.hidden = false;
+    resBox.className = 'alert-msg ok';
+    resBox.innerHTML = `<strong>✓ Consolidado Anual ${esc(anio)} generado:</strong> ${esc(annualFile)} (${records.length} actos de los 12 meses).`;
+  });
+
+  $('btn-m1-demo').addEventListener('click', () => {
+    const anio = $('m1-anio').value;
+    const mes = $('m1-mes').value;
+    const mNum = MES_NUM[mes];
+    const hdr = ['Número de acto', 'Fecha', 'Tipo de acto', 'Otorga', 'Identificación', 'A favor de', 'Identificación', 'Cuantía'];
+    const demoData = {
+      ARR: [[`${anio}0901081A0001`, `${anio}-${mNum}-04`, 'ARRENDAMIENTO COMERCIAL', 'Inmobiliaria Guayas S.A.', '0990000011001', 'Carlos Alberto Mendoza Ruiz', '0912345678', 18000]],
+      CER: [[`${anio}0901081C0015`, `${anio}-${mNum}-07`, 'CERTIFICACIÓN DE DOCUMENTOS', 'María Elena Vera Gómez', '0923456789', '', '', 0]],
+      DIL: [[`${anio}0901081D0022`, `${anio}-${mNum}-14`, 'RECONOCIMIENTO DE FIRMA', 'Comercial Pacífico Cía. Ltda.', '0990000022001', 'Carlos Alberto Mendoza Ruiz', '0912345678', 12500]],
+      PRO: [[`${anio}0901081P0040`, `${anio}-${mNum}-18`, 'COMPRAVENTA DE INMUEBLE', 'Carlos Alberto Mendoza Ruiz', '0912345678', 'Constructora Costa Azul S.A.', '0990000033001', 165000]],
+      OTR: [[`${anio}0901081O0009`, `${anio}-${mNum}-11`, 'PODER ESPECIAL', 'Jorge Luis Zambrano Pino', '0934567890', 'Ana Sofía Paredes León', '0945678901', 25000]]
+    };
+    LIBROS_5.forEach((l) => {
+      validateAndStageBook(l.codigo, `${l.codigo}_${anio}_${mes}.xlsx`, hdr, demoData[l.codigo], null, anio, mes);
+    });
+    renderMod1();
+  });
+
+  /* =========================================================================
+     MÓDULO 2: DEBIDA DILIGENCIA (POR AÑO, MES, LIBRO Y BUSCADOR INTELIGENTE)
+     ========================================================================= */
+  let m2Anio = '2026';
+  let m2Mes = 'DICIEMBRE';
+  let m2Book = null;
+  let m2Bucket = null;
+  let m2Tramite = null;
+  let m2SearchQuery = '';
+  let m2SearchActoSelected = null;
+
+
+  /* =========================================================================
+     VERIFICACIÓN AUTOMÁTICA EN LISTAS Y FUENTES OFICIALES (BACKEND PLAYWRIGHT)
+     ========================================================================= */
+  const DD_SOURCES_META = [
+    { key: 'FISCALIA', endpoint: 'fiscalia', label: 'Fiscalía' },
+    { key: 'INTERPOL', endpoint: 'interpol', label: 'Interpol' },
+    { key: 'OFAC', endpoint: 'ofac', label: 'OFAC' },
+    { key: 'UAFE', endpoint: 'uafe', label: 'UAFE (ONU)' },
+    { key: 'SENTENCIADOS', endpoint: 'sentenciados', label: 'Sentenciados (Función Judicial)' }
+  ];
+  const ddLoadingState = {};
+
+  function getApiBaseUrl() {
+    if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+      return window.location.origin;
+    }
+    return 'http://localhost:3000';
+  }
+
+  function renderPersonListsVerificationBlock(p, actContext) {
+    if (!p) return '';
+    p.verificacionesListas = p.verificacionesListas || {};
+    const loadingAll = Boolean(ddLoadingState[`${p.identificacion}_TODAS`]);
+
+    const rowsHtml = DD_SOURCES_META.map((src) => {
+      const rec = p.verificacionesListas[src.key];
+      const isLoading = loadingAll || Boolean(ddLoadingState[`${p.identificacion}_${src.key}`]);
+
+      let badgeHtml = `<span class="pill GRIS">Pendiente</span>`;
+      if (isLoading) {
+        badgeHtml = `<span class="pill AZUL">Consultando...</span>`;
+      } else if (rec) {
+        badgeHtml = rec.coincidencia
+          ? `<span class="pill ROJO">Coincidencia encontrada</span>`
+          : `<span class="pill VERDE">Sin coincidencia</span>`;
+      }
+
+      const previewHtml = rec && rec.imagenBase64
+        ? `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+             <img src="data:image/png;base64,${rec.imagenBase64}" alt="Evidencia ${esc(src.label)}" style="height:44px;border:1px solid var(--line-strong);border-radius:4px;cursor:pointer;" data-preview-dd-img="${esc(src.key)}">
+             <button type="button" class="btn sm ghost" data-download-dd-img="${esc(src.key)}">Descargar Evidencia (PNG)</button>
+           </div>`
+        : `<span class="note">${rec?.rutaArchivo ? esc(rec.rutaArchivo) : 'Sin captura'}</span>`;
+
+      return `
+        <tr>
+          <td><strong>${esc(src.label)}</strong></td>
+          <td>${badgeHtml}</td>
+          <td>
+            <div style="font-size:12.5px;">${rec ? esc(rec.resumen) : 'Aún no consultado'}</div>
+            ${rec ? `<div class="note">Fecha: ${esc(rec.fechaConsulta)}</div>` : ''}
+          </td>
+          <td>${previewHtml}</td>
+          <td style="text-align:right;white-space:nowrap;">
+            <button type="button" class="btn sm ${rec ? 'ghost' : ''}" data-run-dd-source="${esc(src.endpoint)}" data-dd-key="${esc(src.key)}" ${isLoading ? 'disabled' : ''}>
+              ${isLoading ? 'Consultando...' : `Consultar ${esc(src.label.split(' ')[0])}`}
+            </button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    return `
+      <div class="sub-block" style="margin-top:10px;background:var(--surface-2);padding:14px;border-radius:8px;border:1px solid var(--line);">
+        <div class="row" style="justify-content:space-between;align-items:center;">
+          <div>
+            <div class="step-title" style="color:var(--primary);">Verificación en Listas y Fuentes Oficiales</div>
+            <div class="note">Consulta automatizada con captura de evidencia PNG y sello de fecha/hora para <strong>${esc(p.nombres)}</strong> (${esc(p.identificacion)})</div>
+          </div>
+          <div class="row" style="gap:8px;">
+            <button type="button" class="btn sm ghost" id="btn-dd-uafe-sisla" ${loadingAll ? 'disabled' : ''}>Abrir Portal SISLA UAFE</button>
+            <button type="button" class="btn sm" id="btn-dd-run-all" ${loadingAll ? 'disabled' : ''}>
+              ${loadingAll ? 'Consultando todas las fuentes...' : 'Consultar Todas las Fuentes'}
+            </button>
+          </div>
+        </div>
+
+        <div id="dd-lists-feedback" hidden></div>
+
+        <div class="tbl-wrap" style="background:var(--surface);border-radius:6px;border:1px solid var(--line);">
+          <table>
+            <thead>
+              <tr>
+                <th>Fuente Oficial</th>
+                <th>Estado</th>
+                <th>Resultado</th>
+                <th>Evidencia PNG</th>
+                <th style="text-align:right;">Acción</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  function bindPersonListsVerificationEvents(container, p, actContext) {
+    if (!container || !p) return;
+    const baseUrl = getApiBaseUrl();
+    const am = actContext ? getActAnioMes(actContext) : { anio: m2Anio || '2026', mes: m2Mes || 'DICIEMBRE' };
+
+    const setFeedback = (msg, type = 'warn') => {
+      const fb = container.querySelector('#dd-lists-feedback');
+      if (!fb) return;
+      fb.hidden = false;
+      fb.className = `alert-msg ${type}`;
+      fb.innerHTML = msg;
+    };
+
+    const runSingleSource = async (endpoint, key) => {
+      const loadKey = `${p.identificacion}_${key}`;
+      ddLoadingState[loadKey] = true;
+      renderMod2();
+
+      try {
+        const resp = await fetch(`${baseUrl}/api/consultar/${endpoint}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            nombre: p.nombres,
+            cedula: p.identificacion,
+            anio: am.anio,
+            mes: am.mes
+          })
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+          throw new Error(data.error || `Error HTTP ${resp.status}`);
+        }
+        p.verificacionesListas = p.verificacionesListas || {};
+        p.verificacionesListas[key] = {
+          fuente: data.fuente,
+          coincidencia: Boolean(data.coincidencia),
+          resumen: data.resumen,
+          imagenBase64: data.imagenBase64,
+          rutaArchivo: data.rutaArchivo,
+          fechaConsulta: data.fechaConsulta
+        };
+        p.requisitosDD = p.requisitosDD || {};
+        p.requisitosDD.listas_control = true;
+        saveDB();
+        audit('MOD2_DEBIDA_DILIGENCIA', 'CONSULTA_LISTA', 'Persona', p.identificacion, `${key}: ${data.resumen}`);
+      } catch (err) {
+        alert(`No se pudo completar la consulta en ${key}: ${err.message}\n\nAsegúrate de tener ejecutándose "node servidor_dd.js" en http://localhost:3000.`);
+      } finally {
+        delete ddLoadingState[loadKey];
+        renderMod2();
+      }
+    };
+
+    container.querySelectorAll('[data-run-dd-source]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        runSingleSource(btn.dataset.runDdSource, btn.dataset.ddKey);
+      });
+    });
+
+    const btnAll = container.querySelector('#btn-dd-run-all');
+    if (btnAll) {
+      btnAll.addEventListener('click', async () => {
+        const allKey = `${p.identificacion}_TODAS`;
+        ddLoadingState[allKey] = true;
+        renderMod2();
+
+        try {
+          const resp = await fetch(`${baseUrl}/api/consultar/todas`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              nombre: p.nombres,
+              cedula: p.identificacion,
+              anio: am.anio,
+              mes: am.mes
+            })
+          });
+          const data = await resp.json();
+          if (!resp.ok || !data.ok) throw new Error(data.error || 'Error ejecutando consulta múltiple');
+
+          p.verificacionesListas = p.verificacionesListas || {};
+          Object.entries(data.resultados || {}).forEach(([k, item]) => {
+            if (item && item.ok) {
+              p.verificacionesListas[k] = {
+                fuente: item.fuente,
+                coincidencia: Boolean(item.coincidencia),
+                resumen: item.resumen,
+                imagenBase64: item.imagenBase64,
+                rutaArchivo: item.rutaArchivo,
+                fechaConsulta: item.fechaConsulta
+              };
+            }
+          });
+          p.requisitosDD = p.requisitosDD || {};
+          p.requisitosDD.listas_control = true;
+          saveDB();
+          audit('MOD2_DEBIDA_DILIGENCIA', 'CONSULTA_TODAS_LISTAS', 'Persona', p.identificacion, 'Verificación completa en fuentes oficiales');
+        } catch (err) {
+          alert(`Error al consultar todas las fuentes: ${err.message}\n\nVerifica que "node servidor_dd.js" esté activo en http://localhost:3000.`);
+        } finally {
+          delete ddLoadingState[allKey];
+          renderMod2();
+        }
+      });
+    }
+
+    const btnSisla = container.querySelector('#btn-dd-uafe-sisla');
+    if (btnSisla) {
+      btnSisla.addEventListener('click', () => {
+        setFeedback('Abriendo portal SISLA UAFE en ventana del servidor (tienes 35 segundos para iniciar sesión y capturar pantalla)...', 'warn');
+        runSingleSource('uafe-portal', 'UAFE_SISLA');
+      });
+    }
+
+    container.querySelectorAll('[data-download-dd-img]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.downloadDdImg;
+        const rec = p.verificacionesListas?.[k];
+        if (!rec || !rec.imagenBase64) return;
+        const a = document.createElement('a');
+        a.href = `data:image/png;base64,${rec.imagenBase64}`;
+        a.download = `${k}_${p.identificacion}_${sanitizeForFilename(p.nombres)}.png`;
+        a.click();
+      });
+    });
+
+    container.querySelectorAll('[data-preview-dd-img]').forEach((img) => {
+      img.addEventListener('click', () => {
+        const k = img.dataset.previewDdImg;
+        const rec = p.verificacionesListas?.[k];
+        if (!rec || !rec.imagenBase64) return;
+        const w = window.open('', '_blank', 'width=1100,height=800');
+        if (w) {
+          w.document.write(`<!doctype html><html><head><title>Evidencia ${esc(k)} - ${esc(p.nombres)}</title></head><body style="margin:0;background:#111;display:grid;place-items:center;"><img src="data:image/png;base64,${rec.imagenBase64}" style="max-width:100%;height:auto;"></body></html>`);
+          w.document.close();
+        }
+      });
+    });
+  }
+
+  function sanitizeForFilename(s) {
+    return norm(s).toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '') || 'PERSONA';
+  }
+
+  function printDebidaDiligencia(actoNumero, personIdOptional) {
+    const act = db.actos.find((a) => a.numeroActo === actoNumero);
+    if (!act) return;
+    const ivs = act.intervinientes || [];
+    const targetIvs = personIdOptional
+      ? ivs.filter((iv) => String(iv.id || '').trim().toUpperCase() === String(personIdOptional).trim().toUpperCase())
+      : ivs;
+
+    const fichasHtml = (targetIvs.length ? targetIvs : ivs).map((iv) => {
+      const cid = String(iv.id || '').trim().toUpperCase();
+      const p = db.personas.find((x) => x.identificacion === cid);
+      return `
+        <div style="border:1px solid #cbd5e1;border-radius:6px;padding:14px;margin-bottom:14px;page-break-inside:avoid;">
+          <h3 style="margin:0 0 8px;font-size:15px;color:#0f4c81;">Interviniente: ${esc(p?.nombres || iv.nombre || 'Sin nombre')}</h3>
+          <table style="width:100%;border-collapse:collapse;font-size:12.5px;">
+            <tr><td style="padding:5px;border-bottom:1px solid #e2e8f0;width:32%;"><strong>Identificación:</strong></td><td style="padding:5px;border-bottom:1px solid #e2e8f0;">${esc(cid || 'Sin identificación')}</td></tr>
+            <tr><td style="padding:5px;border-bottom:1px solid #e2e8f0;"><strong>Tipo de Persona:</strong></td><td style="padding:5px;border-bottom:1px solid #e2e8f0;">${esc(p?.tipoPersona || 'NATURAL')}</td></tr>
+            <tr><td style="padding:5px;border-bottom:1px solid #e2e8f0;"><strong>Nacionalidad:</strong></td><td style="padding:5px;border-bottom:1px solid #e2e8f0;">${esc(p?.nacionalidad || 'Ecuatoriana')}</td></tr>
+            <tr><td style="padding:5px;border-bottom:1px solid #e2e8f0;"><strong>Condición PEP:</strong></td><td style="padding:5px;border-bottom:1px solid #e2e8f0;">${p?.esPep ? 'SÍ' : 'NO'}</td></tr>
+            <tr><td style="padding:5px;border-bottom:1px solid #e2e8f0;"><strong>Actividad Económica:</strong></td><td style="padding:5px;border-bottom:1px solid #e2e8f0;">${esc(p?.actividadEconomica || 'No registrada')}</td></tr>
+            <tr><td style="padding:5px;border-bottom:1px solid #e2e8f0;"><strong>Origen de Fondos:</strong></td><td style="padding:5px;border-bottom:1px solid #e2e8f0;">${esc(p?.origenFondos || 'No registrado')}</td></tr>
+            <tr><td style="padding:5px;border-bottom:1px solid #e2e8f0;"><strong>Beneficiario Final:</strong></td><td style="padding:5px;border-bottom:1px solid #e2e8f0;">${esc(p?.beneficiarioFinal || 'El mismo compareciente')}</td></tr>
+            <tr><td style="padding:5px;border-bottom:1px solid #e2e8f0;"><strong>Verificaciones:</strong></td><td style="padding:5px;border-bottom:1px solid #e2e8f0;">
+              [${p?.requisitosDD?.id_verificada ? 'X' : ' '}] Identidad verificada &nbsp;&nbsp;
+              [${p?.requisitosDD?.origen_fondos ? 'X' : ' '}] Origen de fondos &nbsp;&nbsp;
+              [${p?.requisitosDD?.listas_control ? 'X' : ' '}] Listas de control
+            </td></tr>
+            <tr><td style="padding:5px;border-bottom:1px solid #e2e8f0;"><strong>Verificación en Listas Oficiales:</strong></td><td style="padding:5px;border-bottom:1px solid #e2e8f0;">
+              ${p?.verificacionesListas && Object.keys(p.verificacionesListas).length
+                ? Object.entries(p.verificacionesListas).map(([k, v]) => `<div><strong>${esc(k)}:</strong> ${esc(v.resumen)} (${esc(v.fechaConsulta)})</div>`).join('')
+                : 'Sin consultas registradas en listas'}
+            </td></tr>
+            <tr><td style="padding:5px;"><strong>Estado Debida Diligencia:</strong></td><td style="padding:5px;"><strong>${p?.estadoDD === 'COMPLETADA' ? 'ATENDIDO / COMPLETADA' : 'PENDIENTE'}</strong></td></tr>
+          </table>
+        </div>
+      `;
+    }).join('');
+
+    const w = window.open('', '_blank', 'width=860,height=720');
+    if (!w) { window.print(); return; }
+    w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Formulario Debida Diligencia - ${esc(act.numeroActo)}</title>
+      <style>body{font-family:Arial,sans-serif;padding:28px;color:#111827;font-size:13px;}h1{font-size:18px;margin:0;color:#0f4c81;}h2{font-size:14px;margin:14px 0 6px;border-bottom:1px solid #cbd5e1;padding-bottom:4px;}.meta{background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:12px;margin:12px 0;}</style>
+      </head><body>
+      <h1>NOTARÍA OCTOGÉSIMA PRIMERA (81) DEL CANTÓN GUAYAQUIL</h1>
+      <div style="color:#475569;margin-top:2px;">Formulario de Debida Diligencia — Prevención PLA/FT</div>
+      <div class="meta">
+        <div><strong>N° de Trámite / Acto:</strong> ${esc(act.numeroActo)} &nbsp;|&nbsp; <strong>Libro:</strong> ${esc(act.libro)} &nbsp;|&nbsp; <strong>Fecha:</strong> ${esc(act.fecha || '')}</div>
+        <div style="margin-top:4px;"><strong>Tipo de Acto:</strong> ${esc(act.tipoActo)} &nbsp;|&nbsp; <strong>Cuantía:</strong> ${usd(act.cuantia)}</div>
+      </div>
+      <h2>Detalle de Intervinientes</h2>
+      ${fichasHtml || '<p>Sin intervinientes registrados.</p>'}
+      <div style="margin-top:34px;display:flex;justify-content:space-between;gap:40px;">
+        <div style="flex:1;border-top:1px solid #334155;padding-top:6px;text-align:center;">Firma del Interviniente / Compareciente</div>
+        <div style="flex:1;border-top:1px solid #334155;padding-top:6px;text-align:center;">Oficial de Cumplimiento / Notaría 81</div>
+      </div>
+      <script>window.onload=function(){window.print();};<\/script>
+      </body></html>`);
+    w.document.close();
+  }
+
+  function renderMod2SearchBar() {
+    return `
+      <div class="sub-block" style="padding-top:12px;">
+        <div class="row" style="align-items:flex-end;">
+          <div class="field" style="flex:1;min-width:260px;">
+            <label for="m2-smart-search">Buscar por Nombre, N° de Trámite o Cédula / RUC</label>
+            <input type="search" id="m2-smart-search" value="${esc(m2SearchQuery)}" placeholder="Ej: Carlos Mendoza, 20260901081P0040 o 0912345678...">
+          </div>
+          <button type="button" class="btn" id="btn-m2-smart-search">Buscar</button>
+          ${m2SearchQuery ? `<button type="button" class="btn ghost" id="btn-m2-clear-search">Limpiar búsqueda</button>` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  function detectM2SearchMode(rawQ) {
+    const qTrim = rawQ.trim();
+    const qNorm = norm(qTrim);
+    // 1. Si es cédula o RUC (10 a 13 dígitos numéricos)
+    if (/^\d{9,13}$/.test(qTrim)) return { mode: 'CEDULA', qTrim, qNorm };
+    // 2. Si coincide con formato o existencia de número de trámite / acto
+    const isActCodePattern = /^20\d{5,}[a-zA-Z]?\d*$/.test(qTrim) || db.actos.some((a) => norm(a.numeroActo).includes(qNorm) && /\d/.test(qTrim));
+    if (isActCodePattern) return { mode: 'TRAMITE', qTrim, qNorm };
+    // 3. Caso contrario: búsqueda por nombre de persona
+    return { mode: 'NOMBRE', qTrim, qNorm };
+  }
+
+  function renderMod2SearchResults() {
+    const { mode, qTrim, qNorm } = detectM2SearchMode(m2SearchQuery);
+
+    // VISTA DE DETALLE AL INGRESAR A UN ACTO DESDE LA BÚSQUEDA
+    if (m2SearchActoSelected) {
+      const act = db.actos.find((a) => a.numeroActo === m2SearchActoSelected);
+      if (act) {
+        const ivs = act.intervinientes || [];
+        if (!selPersonId && ivs.length) {
+          selPersonId = String(ivs[0].id || '').trim().toUpperCase();
+        }
+        const p = selPersonId ? db.personas.find((x) => x.identificacion === selPersonId) : null;
+
+        return `
+          <div class="card">
+            <div class="card-h">
+              <div>
+                <div class="breadcrumb">
+                  <button type="button" id="m2-search-back-results">← Volver a resultados de "${esc(m2SearchQuery)}"</button>
+                </div>
+                <h2 style="margin-top:4px;">Trámite ${esc(act.numeroActo)} (${esc(act.libro)})</h2>
+                <div class="note">${esc(act.tipoActo)} · Fecha: ${esc(act.fecha || '')} · Cuantía: ${usd(act.cuantia)}</div>
+              </div>
+              <div class="row">
+                <button type="button" class="btn" id="btn-m2-print-dd">Imprimir Debida Diligencia</button>
+              </div>
+            </div>
+
+            <div class="step-title">Intervinientes del acto (${ivs.length})</div>
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr><th>Interviniente</th><th>Identificación</th><th>Estado DD</th><th></th></tr></thead>
+                <tbody>
+                  ${ivs.length ? ivs.map((iv) => {
+                    const cid = String(iv.id || '').trim().toUpperCase();
+                    const done = isIntervDdbDone(cid);
+                    return `
+                      <tr style="${cid === selPersonId ? 'background:var(--primary-soft);' : ''}">
+                        <td><strong>${esc(iv.nombre || 'Sin nombre')}</strong></td>
+                        <td class="num">${esc(cid || 'Sin ID')}</td>
+                        <td><span class="pill ${done ? 'VERDE' : 'MEDIO'}">${done ? 'Atendido' : 'Pendiente'}</span></td>
+                        <td style="text-align:right;">
+                          <button type="button" class="btn sm ${cid === selPersonId ? '' : 'ghost'}" data-search-sel-iv="${esc(cid)}">Completar / Ver DD</button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('') : '<tr><td colspan="4" class="empty">Sin intervinientes registrados en este acto.</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+
+            ${p ? `
+              <div class="sub-block">
+                <div class="step-title">Ficha de Debida Diligencia — ${esc(p.nombres)} (${esc(p.identificacion)})</div>
+                <form id="form-m2-search-edit" style="display:flex;flex-direction:column;gap:12px;">
+                  <div class="row">
+                    <div class="field" style="flex:1;min-width:220px;"><label>Interviniente</label><input name="nombres" value="${esc(p.nombres)}" required></div>
+                    <div class="field"><label>Identificación</label><input value="${esc(p.identificacion)}" readonly></div>
+                    <div class="field"><label>Nacionalidad</label><input name="nacionalidad" value="${esc(p.nacionalidad || 'Ecuatoriana')}"></div>
+                    <div class="field"><label>PEP</label>
+                      <select name="esPep">
+                        <option value="false"${!p.esPep ? ' selected' : ''}>No</option>
+                        <option value="true"${p.esPep ? ' selected' : ''}>Sí</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="row">
+                    <div class="field" style="flex:1;min-width:200px;"><label>Actividad económica</label><input name="actividadEconomica" value="${esc(p.actividadEconomica)}"></div>
+                    <div class="field" style="flex:1;min-width:200px;"><label>Origen de fondos</label><input name="origenFondos" value="${esc(p.origenFondos)}"></div>
+                    <div class="field" style="flex:1;min-width:200px;"><label>Beneficiario final</label><input name="beneficiarioFinal" value="${esc(p.beneficiarioFinal)}"></div>
+                  </div>
+                  <div class="row" style="gap:18px;padding:6px 0;">
+                    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" data-ddreq="id_verificada"${p.requisitosDD?.id_verificada ? ' checked' : ''}> Identidad verificada</label>
+                    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" data-ddreq="origen_fondos"${p.requisitosDD?.origen_fondos ? ' checked' : ''}> Origen de fondos verificado</label>
+                    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" data-ddreq="listas_control"${p.requisitosDD?.listas_control ? ' checked' : ''}> Listas de control revisadas</label>
+                  </div>
+                  <div class="row" style="justify-content:space-between;align-items:center;">
+                    <div class="field">
+                      <label>Estado de debida diligencia</label>
+                      <select name="estadoDD">
+                        <option value="PENDIENTE"${p.estadoDD !== 'COMPLETADA' ? ' selected' : ''}>Pendiente</option>
+                        <option value="COMPLETADA"${p.estadoDD === 'COMPLETADA' ? ' selected' : ''}>Atendido (Completada)</option>
+                      </select>
+                    </div>
+                    <div class="row">
+                      <button type="button" class="btn ghost" id="btn-m2-print-dd-person">Imprimir Ficha Individual</button>
+                      <button type="submit" class="btn">Guardar Debida Diligencia</button>
+                    </div>
+                  </div>
+                </form>
+                ${renderPersonListsVerificationBlock(p, act)}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }
+    }
+
+    // MODO 1: BÚSQUEDA POR CÉDULA / RUC -> MUESTRA LA CARPETA DE LA PERSONA
+    if (mode === 'CEDULA') {
+      const personasMatch = db.personas.filter((p) => norm(p.identificacion).includes(qNorm));
+      const actosDirectos = db.actos.filter((a) => (a.intervinientes || []).some((iv) => norm(iv.id).includes(qNorm)));
+
+      if (!personasMatch.length && !actosDirectos.length) {
+        return `<div class="card"><div class="empty">No se encontró ninguna carpeta para la identificación <strong>${esc(qTrim)}</strong>.</div></div>`;
+      }
+
+      return personasMatch.map((p) => {
+        const susActos = db.actos.filter((a) => (a.intervinientes || []).some((iv) => String(iv.id || '').trim().toUpperCase() === p.identificacion));
+        return `
+          <div class="card">
+            <div class="card-h">
+              <div>
+                <div class="step-title">Carpeta de la Persona</div>
+                <h2 style="margin-top:2px;">${esc(p.nombres)}</h2>
+                <div class="note">Identificación: <strong>${esc(p.identificacion)}</strong> · Tipo: ${esc(p.tipoPersona)} · Nacionalidad: ${esc(p.nacionalidad || 'Ecuatoriana')}</div>
+              </div>
+              <span class="pill ${p.estadoDD === 'COMPLETADA' ? 'VERDE' : 'MEDIO'}">${p.estadoDD === 'COMPLETADA' ? 'DD Atendida' : 'DD Pendiente'}</span>
+            </div>
+
+            <div class="map-grid">
+              <div><div class="lbl">PEP</div><div><strong>${p.esPep ? 'Sí' : 'No'}</strong></div></div>
+              <div><div class="lbl">Actividad Económica</div><div>${esc(p.actividadEconomica || 'No registrada')}</div></div>
+              <div><div class="lbl">Origen de Fondos</div><div>${esc(p.origenFondos || 'No registrado')}</div></div>
+              <div><div class="lbl">Beneficiario Final</div><div>${esc(p.beneficiarioFinal || 'El mismo compareciente')}</div></div>
+              <div><div class="lbl">Total Actos</div><div class="num"><strong>${susActos.length}</strong></div></div>
+            </div>
+
+            <div class="step-title">Actos realizados por esta persona</div>
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr><th>N° de Trámite</th><th>Libro</th><th>Fecha</th><th>Tipo de Acto</th><th>Cuantía</th><th></th></tr></thead>
+                <tbody>
+                  ${susActos.length ? susActos.map((a) => `
+                    <tr>
+                      <td class="num"><strong>${esc(a.numeroActo)}</strong></td>
+                      <td>${esc(a.libro)}</td>
+                      <td class="num">${esc(a.fecha || '')}</td>
+                      <td>${esc(a.tipoActo)}</td>
+                      <td class="num">${usd(a.cuantia)}</td>
+                      <td style="text-align:right;">
+                        <button type="button" class="btn sm" data-open-search-acto="${esc(a.numeroActo)}" data-open-search-person="${esc(p.identificacion)}">Ingresar al acto</button>
+                      </td>
+                    </tr>
+                  `).join('') : '<tr><td colspan="6" class="empty">Sin actos asociados.</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // MODO 2: BÚSQUEDA POR TRÁMITE -> MUESTRA EL NÚMERO DE TRÁMITE
+    if (mode === 'TRAMITE') {
+      const actosMatch = db.actos.filter((a) => norm(a.numeroActo).includes(qNorm));
+      return `
+        <div class="card">
+          <div class="card-h">
+            <div>
+              <h2>Trámites encontrados (${actosMatch.length})</h2>
+              <div class="note">Coincidencias para el número de trámite "${esc(qTrim)}"</div>
+            </div>
+          </div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>N° de Trámite</th><th>Libro</th><th>Fecha</th><th>Tipo de Acto</th><th>Cuantía</th><th>Intervinientes</th><th></th></tr></thead>
+              <tbody>
+                ${actosMatch.length ? actosMatch.map((a) => `
+                  <tr>
+                    <td class="num"><strong>${esc(a.numeroActo)}</strong></td>
+                    <td>${esc(a.libro)}</td>
+                    <td class="num">${esc(a.fecha || '')}</td>
+                    <td>${esc(a.tipoActo)}</td>
+                    <td class="num">${usd(a.cuantia)}</td>
+                    <td>${(a.intervinientes || []).map((iv) => esc(iv.nombre || iv.id)).join(', ') || 'Sin intervinientes'}</td>
+                    <td style="text-align:right;">
+                      <button type="button" class="btn sm" data-open-search-acto="${esc(a.numeroActo)}">Ingresar al acto</button>
+                    </td>
+                  </tr>
+                `).join('') : `<tr><td colspan="7" class="empty">No se encontró ningún trámite con el número "${esc(qTrim)}".</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    // MODO 3: BÚSQUEDA POR NOMBRE -> MUESTRA LOS ACTOS QUE HA REALIZADO LA PERSONA
+    const actosPorNombre = db.actos.filter((a) =>
+      (a.intervinientes || []).some((iv) => norm(iv.nombre).includes(qNorm))
+    );
+    const personasPorNombre = db.personas.filter((p) => norm(p.nombres).includes(qNorm));
+
+    return `
+      <div class="card">
+        <div class="card-h">
+          <div>
+            <h2>Actos realizados por "${esc(qTrim)}" (${actosPorNombre.length})</h2>
+            <div class="note">${personasPorNombre.length ? `Personas encontradas: ${personasPorNombre.map((p) => `${esc(p.nombres)} (${esc(p.identificacion)})`).join(' · ')}` : 'Selecciona un acto para ver sus intervinientes e imprimir la debida diligencia'}</div>
+          </div>
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>N° de Trámite</th><th>Libro</th><th>Fecha</th><th>Tipo de Acto</th><th>Cuantía</th><th>Interviniente Coincidente</th><th></th></tr></thead>
+            <tbody>
+              ${actosPorNombre.length ? actosPorNombre.map((a) => {
+                const matchedIv = (a.intervinientes || []).find((iv) => norm(iv.nombre).includes(qNorm));
+                return `
+                  <tr>
+                    <td class="num"><strong>${esc(a.numeroActo)}</strong></td>
+                    <td>${esc(a.libro)}</td>
+                    <td class="num">${esc(a.fecha || '')}</td>
+                    <td>${esc(a.tipoActo)}</td>
+                    <td class="num">${usd(a.cuantia)}</td>
+                    <td>${esc(matchedIv?.nombre || '')} <span class="note">(${esc(matchedIv?.id || 'S/ID')})</span></td>
+                    <td style="text-align:right;">
+                      <button type="button" class="btn sm" data-open-search-acto="${esc(a.numeroActo)}" data-open-search-person="${esc(matchedIv?.id || '')}">Ingresar al acto</button>
+                    </td>
+                  </tr>
+                `;
+              }).join('') : `<tr><td colspan="7" class="empty">No se encontraron actos realizados por "${esc(qTrim)}".</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  function isIntervDdbDone(id) {
+    const cleanId = String(id || '').trim().toUpperCase();
+    if (!cleanId) return false;
+    const p = db.personas.find((x) => x.identificacion === cleanId);
+    return Boolean(p && p.estadoDD === 'COMPLETADA');
+  }
+
+  function isTramiteDdbHecha(acto) {
+    const ivs = acto.intervinientes || [];
+    if (!ivs.length) return false;
+    return ivs.every((iv) => isIntervDdbDone(iv.id));
+  }
+
+  function getActAnioMes(a) {
+    const anio = String(a.anio || (a.fecha ? String(a.fecha).slice(0, 4) : '')).trim();
+    let mes = String(a.mes || '').trim().toUpperCase();
+    if (!mes && a.fecha && String(a.fecha).length >= 7) {
+      mes = NUM_MES[String(a.fecha).slice(5, 7)] || '';
+    }
+    return { anio, mes };
+  }
+
+  function classifyBookActs(bookCode, anio = m2Anio, mes = m2Mes) {
+    const umbral = Number(getParam('UMBRAL_CONTROL_USD', 10000));
+    const acts = db.actos.filter((a) => {
+      if (a.libro !== bookCode) return false;
+      const am = getActAnioMes(a);
+      if (anio && am.anio !== String(anio)) return false;
+      if (mes && am.mes !== String(mes).toUpperCase()) return false;
+      return true;
+    });
+    const urgentes = acts.filter((a) => Number(a.cuantia || 0) > umbral);
+    const noUrgentes = acts.filter((a) => Number(a.cuantia || 0) <= umbral);
+    const urgPend = urgentes.filter((a) => !isTramiteDdbHecha(a));
+    const noUrgPend = noUrgentes.filter((a) => !isTramiteDdbHecha(a));
+    return {
+      acts, urgentes, noUrgentes,
+      urgPendCount: urgPend.length,
+      noUrgPendCount: noUrgPend.length,
+      totalPendCount: urgPend.length + noUrgPend.length
+    };
+  }
+
+  function renderMod2PeriodSelector() {
+    const baseYears = ['2020', '2021', '2022', '2023', '2024', '2025', '2026', '2027'];
+    const dataYears = db.actos.map((a) => getActAnioMes(a).anio).filter(Boolean);
+    const allYears = Array.from(new Set([...baseYears, ...dataYears, m2Anio])).filter(Boolean).sort();
+
+    return `
+      <div class="row" style="align-items:flex-end;">
+        <div class="field">
+          <label for="m2-anio">Año</label>
+          <select id="m2-anio">
+            <option value=""${!m2Anio ? ' selected' : ''}>Todos los años</option>
+            ${allYears.map((y) => `<option value="${y}"${m2Anio === y ? ' selected' : ''}>${y}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field">
+          <label for="m2-mes">Mes</label>
+          <select id="m2-mes">
+            <option value=""${!m2Mes ? ' selected' : ''}>Todos los meses</option>
+            ${MESES_LISTA.map((m) => `<option value="${m}"${m2Mes === m ? ' selected' : ''}>${m}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field">
+          <label for="m2-libro-select">Libro</label>
+          <select id="m2-libro-select">
+            <option value=""${!m2Book ? ' selected' : ''}>Seleccionar libro...</option>
+            ${LIBROS_5.map((l) => `<option value="${l.codigo}"${m2Book === l.codigo ? ' selected' : ''}>${l.codigo} — ${l.nombre}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+    `;
+  }
+
+  function bindMod2PeriodEvents() {
+    const selAnio = $('m2-anio');
+    const selMes = $('m2-mes');
+    const selLib = $('m2-libro-select');
+    if (selAnio) {
+      selAnio.addEventListener('change', () => {
+        m2Anio = selAnio.value;
+        m2Tramite = null;
+        selPersonId = null;
+        renderMod2();
+      });
+    }
+    if (selMes) {
+      selMes.addEventListener('change', () => {
+        m2Mes = selMes.value;
+        m2Tramite = null;
+        selPersonId = null;
+        renderMod2();
+      });
+    }
+    if (selLib) {
+      selLib.addEventListener('change', () => {
+        m2Book = selLib.value || null;
+        m2Bucket = null;
+        m2Tramite = null;
+        selPersonId = null;
+        renderMod2();
+      });
+    }
+  }
+
+  function bindMod2SearchEvents(root) {
+    const inp = $('m2-smart-search');
+    const btnSearch = $('btn-m2-smart-search');
+    const btnClear = $('btn-m2-clear-search');
+    if (btnSearch && inp) {
+      const doSearch = () => {
+        m2SearchQuery = inp.value.trim();
+        m2SearchActoSelected = null;
+        selPersonId = null;
+        renderMod2();
+      };
+      btnSearch.addEventListener('click', doSearch);
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); doSearch(); }
+      });
+    }
+    if (btnClear) {
+      btnClear.addEventListener('click', () => {
+        m2SearchQuery = '';
+        m2SearchActoSelected = null;
+        selPersonId = null;
+        renderMod2();
+      });
+    }
+
+    root.querySelectorAll('[data-open-search-acto]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        m2SearchActoSelected = btn.dataset.openSearchActo;
+        selPersonId = btn.dataset.openSearchPerson ? btn.dataset.openSearchPerson.trim().toUpperCase() : null;
+        renderMod2();
+      });
+    });
+
+    const backRes = $('m2-search-back-results');
+    if (backRes) {
+      backRes.addEventListener('click', () => {
+        m2SearchActoSelected = null;
+        selPersonId = null;
+        renderMod2();
+      });
+    }
+
+    root.querySelectorAll('[data-search-sel-iv]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selPersonId = btn.dataset.searchSelIv;
+        renderMod2();
+      });
+    });
+
+    const btnPrintAll = $('btn-m2-print-dd');
+    if (btnPrintAll && m2SearchActoSelected) {
+      btnPrintAll.addEventListener('click', () => printDebidaDiligencia(m2SearchActoSelected, null));
+    }
+    const btnPrintOne = $('btn-m2-print-dd-person');
+    if (btnPrintOne && m2SearchActoSelected) {
+      btnPrintOne.addEventListener('click', () => printDebidaDiligencia(m2SearchActoSelected, selPersonId));
+    }
+
+    const formSearchEdit = $('form-m2-search-edit');
+    if (formSearchEdit && selPersonId) {
+      const p = db.personas.find((x) => x.identificacion === selPersonId);
+      if (p) {
+        formSearchEdit.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          p.nombres = fd.get('nombres').trim();
+          p.nacionalidad = fd.get('nacionalidad').trim();
+          p.esPep = fd.get('esPep') === 'true';
+          p.actividadEconomica = fd.get('actividadEconomica').trim();
+          p.origenFondos = fd.get('origenFondos').trim();
+          p.beneficiarioFinal = fd.get('beneficiarioFinal').trim();
+          p.requisitosDD = p.requisitosDD || {};
+          document.querySelectorAll('[data-ddreq]').forEach((cb) => { p.requisitosDD[cb.dataset.ddreq] = cb.checked; });
+          p.estadoDD = fd.get('estadoDD');
+          saveDB();
+          audit('MOD2_DEBIDA_DILIGENCIA', 'GUARDAR', 'Persona', p.identificacion, `Trámite ${m2SearchActoSelected}: ${p.estadoDD}`);
+          renderMod2();
+        });
+        const actObjSearch = m2SearchActoSelected ? db.actos.find((a) => a.numeroActo === m2SearchActoSelected) : null;
+        bindPersonListsVerificationEvents(root, p, actObjSearch);
+      }
+    }
+  }
+
+  function renderMod2() {
+    const root = $('m2-container');
+    if (!root) return;
+
+    const periodoLabel = [m2Mes || 'Todos los meses', m2Anio || 'Todos los años'].join(' · ');
+
+    if (m2SearchQuery) {
+      root.innerHTML = `
+        <div class="card">
+          <div class="card-h">
+            <div>
+              <h2>Debida Diligencia</h2>
+              <div class="note">Consulta por nombre de interviniente, número de trámite o cédula / RUC</div>
+            </div>
+          </div>
+          ${renderMod2SearchBar()}
+        </div>
+        ${renderMod2SearchResults()}
+      `;
+      bindMod2SearchEvents(root);
+      return;
+    }
+
+    if (!m2Book) {
+      root.innerHTML = `
+        <div class="card">
+          <div class="card-h">
+            <div>
+              <h2>Debida Diligencia</h2>
+              <div class="note">Selecciona año, mes y libro, o busca directamente por nombre, trámite o cédula</div>
+            </div>
+            ${renderMod2PeriodSelector()}
+          </div>
+          ${renderMod2SearchBar()}
+          <div class="books5-cards">
+            ${LIBROS_5.map((l) => {
+              const stats = classifyBookActs(l.codigo, m2Anio, m2Mes);
+              return `
+                <div class="bcard clickable" data-m2-open-book="${l.codigo}">
+                  <div class="bcard-top">
+                    <div class="bcard-code">${l.codigo}</div>
+                    ${stats.totalPendCount > 0
+                      ? `<span class="pill MEDIO">${stats.totalPendCount} pendiente${stats.totalPendCount === 1 ? '' : 's'}</span>`
+                      : `<span class="pill GRIS">${stats.acts.length} trámite${stats.acts.length === 1 ? '' : 's'}</span>`}
+                  </div>
+                  <div class="bcard-sub">${l.nombre}</div>
+                  <div class="note">${esc(periodoLabel)}</div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+      bindMod2PeriodEvents();
+      bindMod2SearchEvents(root);
+      root.querySelectorAll('[data-m2-open-book]').forEach((el) => {
+        el.addEventListener('click', () => {
+          m2Book = el.dataset.m2OpenBook;
+          m2Bucket = null;
+          m2Tramite = null;
+          selPersonId = null;
+          renderMod2();
+        });
+      });
+      return;
+    }
+
+    const bookInfo = LIBROS_5.find((x) => x.codigo === m2Book);
+    const stats = classifyBookActs(m2Book, m2Anio, m2Mes);
+
+    if (!m2Bucket) {
+      root.innerHTML = `
+        <div class="card">
+          <div class="card-h">
+            <div>
+              <div class="breadcrumb">
+                <button type="button" id="m2-back-books">Libros</button>
+                <span>/</span>
+                <span>${esc(periodoLabel)}</span>
+                <span>/</span>
+                <span>${esc(m2Book)}</span>
+              </div>
+              <h2 style="margin-top:4px;">${esc(m2Book)} — ${esc(bookInfo?.nombre || '')}</h2>
+            </div>
+            <div class="row" style="align-items:flex-end;">
+              ${renderMod2PeriodSelector()}
+              <button type="button" class="btn sm ghost" id="m2-back-books-btn">Ver todos los libros</button>
+            </div>
+          </div>
+          <div class="m2-choice-grid">
+            <div class="m2-choice-card">
+              <div>
+                <h4>Trámites urgentes</h4>
+                <p>Trámites que requieren debida diligencia prioritaria (${esc(periodoLabel)})</p>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+                <div class="m2-choice-count">${stats.urgPendCount} <span>pendiente${stats.urgPendCount === 1 ? '' : 's'} de ${stats.urgentes.length}</span></div>
+                <button type="button" class="btn" data-m2-open-bucket="URGENTES">Consultar</button>
+              </div>
+            </div>
+            <div class="m2-choice-card">
+              <div>
+                <h4>Trámites no urgentes</h4>
+                <p>Trámites pendientes de revisión ordinaria (${esc(periodoLabel)})</p>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+                <div class="m2-choice-count">${stats.noUrgPendCount} <span>pendiente${stats.noUrgPendCount === 1 ? '' : 's'} de ${stats.noUrgentes.length}</span></div>
+                <button type="button" class="btn ghost" data-m2-open-bucket="NO_URGENTES">Consultar</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+      bindMod2PeriodEvents();
+      const backFn = () => { m2Book = null; m2Bucket = null; m2Tramite = null; renderMod2(); };
+      $('m2-back-books').addEventListener('click', backFn);
+      $('m2-back-books-btn').addEventListener('click', backFn);
+      root.querySelectorAll('[data-m2-open-bucket]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          m2Bucket = btn.dataset.m2OpenBucket;
+          m2Tramite = null;
+          selPersonId = null;
+          renderMod2();
+        });
+      });
+      return;
+    }
+
+    const targetList = m2Bucket === 'URGENTES' ? stats.urgentes : stats.noUrgentes;
+    const bucketTitle = m2Bucket === 'URGENTES' ? 'Trámites urgentes' : 'Trámites no urgentes';
+    const actObj = m2Tramite ? targetList.find((x) => x.numeroActo === m2Tramite) : null;
+    const ivs = actObj?.intervinientes || [];
+    if (actObj && !selPersonId && ivs.length) {
+      const firstPend = ivs.find((iv) => !isIntervDdbDone(iv.id));
+      selPersonId = String((firstPend || ivs[0]).id || '').trim().toUpperCase();
+    }
+    const p = selPersonId ? db.personas.find((x) => x.identificacion === selPersonId) : null;
+
+    root.innerHTML = `
+      <div class="card">
+        <div class="card-h">
+          <div>
+            <div class="breadcrumb">
+              <button type="button" id="m2-nav-books">Libros</button>
+              <span>/</span>
+              <button type="button" id="m2-nav-book">${esc(m2Book)}</button>
+              <span>/</span>
+              <span>${esc(bucketTitle)}</span>
+            </div>
+            <h2 style="margin-top:4px;">${esc(bucketTitle)} · ${esc(m2Book)} (${esc(periodoLabel)})</h2>
+          </div>
+          <div class="row" style="align-items:flex-end;">
+            ${renderMod2PeriodSelector()}
+            <button type="button" class="btn sm ghost" id="m2-btn-back-bucket">Volver</button>
+          </div>
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr><th>N° de Trámite</th><th>Fecha</th><th>Cuantía</th><th>Intervinientes</th><th></th></tr></thead>
+            <tbody>
+              ${targetList.length ? targetList.map((act) => {
+                const hecha = isTramiteDdbHecha(act);
+                const selected = m2Tramite === act.numeroActo;
+                const ivListHtml = (act.intervinientes || []).length
+                  ? `<div style="display:flex;flex-direction:column;gap:5px;">${(act.intervinientes || []).map((iv) => {
+                      const done = isIntervDdbDone(iv.id);
+                      return `<div style="display:flex;align-items:center;gap:8px;"><span>${esc(iv.nombre || iv.id)}</span><span class="pill ${done ? 'VERDE' : 'MEDIO'}">${done ? 'Atendido' : 'Pendiente'}</span></div>`;
+                    }).join('')}</div>`
+                  : '<span class="note">Sin intervinientes</span>';
+                return `
+                  <tr style="${selected ? 'background:var(--primary-soft);' : ''}">
+                    <td class="num" style="vertical-align:top;padding-top:11px;"><strong>${esc(act.numeroActo)}</strong></td>
+                    <td class="num" style="vertical-align:top;padding-top:11px;">${esc(act.fecha || '')}</td>
+                    <td class="num" style="vertical-align:top;padding-top:11px;">${usd(act.cuantia)}</td>
+                    <td style="vertical-align:top;">${ivListHtml}</td>
+                    <td style="text-align:right;vertical-align:top;padding-top:9px;">
+                      <button type="button" class="btn sm ${hecha ? 'ghost' : ''}" data-pick-tramite="${esc(act.numeroActo)}">${selected ? 'Realizando DD' : 'Realizar DD'}</button>
+                    </td>
+                  </tr>
+                `;
+              }).join('') : `<tr><td colspan="5" class="empty">No hay trámites en esta categoría para ${esc(periodoLabel)}.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      ${actObj ? `
+        <div class="card" id="m2-detail-panel">
+          <div class="card-h">
+            <div>
+              <h3>Trámite ${esc(actObj.numeroActo)}</h3>
+              <div class="note">${esc(actObj.tipoActo)} · ${usd(actObj.cuantia)}</div>
+            </div>
+            <div class="row">
+              ${ivs.map((iv) => {
+                const cid = String(iv.id || '').trim().toUpperCase();
+                const ok = isIntervDdbDone(cid);
+                return `<button type="button" class="btn sm ${cid === selPersonId ? '' : 'ghost'}" data-sel-iv="${esc(cid)}">${esc(iv.nombre || cid)} · ${ok ? 'Atendido' : 'Pendiente'}</button>`;
+              }).join('')}
+              <button type="button" class="btn sm ghost" id="btn-m2-book-print-dd">Imprimir Debida Diligencia</button>
+            </div>
+          </div>
+
+          ${p ? `
+            <form id="form-m2-edit" style="display:flex;flex-direction:column;gap:12px;">
+              <div class="row">
+                <div class="field" style="flex:1;min-width:220px;"><label>Interviniente</label><input name="nombres" value="${esc(p.nombres)}" required></div>
+                <div class="field"><label>Identificación</label><input value="${esc(p.identificacion)}" readonly></div>
+                <div class="field"><label>Nacionalidad</label><input name="nacionalidad" value="${esc(p.nacionalidad || 'Ecuatoriana')}"></div>
+                <div class="field"><label>PEP</label>
+                  <select name="esPep">
+                    <option value="false"${!p.esPep ? ' selected' : ''}>No</option>
+                    <option value="true"${p.esPep ? ' selected' : ''}>Sí</option>
+                  </select>
+                </div>
+              </div>
+              <div class="row">
+                <div class="field" style="flex:1;min-width:200px;"><label>Actividad económica</label><input name="actividadEconomica" value="${esc(p.actividadEconomica)}"></div>
+                <div class="field" style="flex:1;min-width:200px;"><label>Origen de fondos</label><input name="origenFondos" value="${esc(p.origenFondos)}"></div>
+                <div class="field" style="flex:1;min-width:200px;"><label>Beneficiario final</label><input name="beneficiarioFinal" value="${esc(p.beneficiarioFinal)}"></div>
+              </div>
+              <div class="row" style="gap:18px;padding:6px 0;">
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" data-ddreq="id_verificada"${p.requisitosDD?.id_verificada ? ' checked' : ''}> Identidad verificada</label>
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" data-ddreq="origen_fondos"${p.requisitosDD?.origen_fondos ? ' checked' : ''}> Origen de fondos verificado</label>
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" data-ddreq="listas_control"${p.requisitosDD?.listas_control ? ' checked' : ''}> Listas de control revisadas</label>
+              </div>
+              <div class="row" style="justify-content:space-between;align-items:center;">
+                <div class="field">
+                  <label>Estado de debida diligencia</label>
+                  <select name="estadoDD">
+                    <option value="PENDIENTE"${p.estadoDD !== 'COMPLETADA' ? ' selected' : ''}>Pendiente</option>
+                    <option value="COMPLETADA"${p.estadoDD === 'COMPLETADA' ? ' selected' : ''}>Atendido (Completada)</option>
+                  </select>
+                </div>
+                <button type="submit" class="btn">Guardar Debida Diligencia</button>
+              </div>
+            </form>
+            ${renderPersonListsVerificationBlock(p, actObj)}
+          ` : `<div class="empty">Este interviniente no posee una identificación válida registrada en el índice.</div>`}
+        </div>
+      ` : ''}
+    `;
+
+    bindMod2PeriodEvents();
+    $('m2-nav-books').addEventListener('click', () => { m2Book = null; m2Bucket = null; m2Tramite = null; renderMod2(); });
+    const goBookFn = () => { m2Bucket = null; m2Tramite = null; selPersonId = null; renderMod2(); };
+    $('m2-nav-book').addEventListener('click', goBookFn);
+    $('m2-btn-back-bucket').addEventListener('click', goBookFn);
+
+    root.querySelectorAll('[data-pick-tramite]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        m2Tramite = btn.dataset.pickTramite;
+        const chosen = targetList.find((x) => x.numeroActo === m2Tramite);
+        const ivList = chosen?.intervinientes || [];
+        const firstPend = ivList.find((iv) => !isIntervDdbDone(iv.id));
+        selPersonId = ivList.length ? String((firstPend || ivList[0]).id || '').trim().toUpperCase() : null;
+        renderMod2();
+      });
+    });
+
+    root.querySelectorAll('[data-sel-iv]').forEach((btn) => {
+      btn.addEventListener('click', () => { selPersonId = btn.dataset.selIv; renderMod2(); });
+    });
+    const btnBookPrintDd = $('btn-m2-book-print-dd');
+    if (btnBookPrintDd && actObj) {
+      btnBookPrintDd.addEventListener('click', () => printDebidaDiligencia(actObj.numeroActo, null));
+    }
+
+    const formEl = $('form-m2-edit');
+    if (formEl && p) {
+      formEl.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        p.nombres = fd.get('nombres').trim();
+        p.nacionalidad = fd.get('nacionalidad').trim();
+        p.esPep = fd.get('esPep') === 'true';
+        p.actividadEconomica = fd.get('actividadEconomica').trim();
+        p.origenFondos = fd.get('origenFondos').trim();
+        p.beneficiarioFinal = fd.get('beneficiarioFinal').trim();
+        p.requisitosDD = p.requisitosDD || {};
+        document.querySelectorAll('[data-ddreq]').forEach((cb) => { p.requisitosDD[cb.dataset.ddreq] = cb.checked; });
+        p.estadoDD = fd.get('estadoDD');
+        saveDB();
+        audit('MOD2_DEBIDA_DILIGENCIA', 'GUARDAR', 'Persona', p.identificacion, `Trámite ${m2Tramite}: ${p.estadoDD}`);
+        renderMod2();
+      });
+      bindPersonListsVerificationEvents(root, p, actObj);
+    }
+  }
+
+  /* ---------- MÓDULO 3: EXPEDIENTES ---------- */
+  function renderMod3() {
+    const q = norm($('f-m3-q').value.trim());
+    const fEst = $('f-m3-est').value;
+    const list = db.expedientes.filter((e) => (!fEst || e.estado === fEst) && (!q || norm(e.numeroActo).includes(q) || norm(e.tipoActo).includes(q) || norm(e.libroCodigo).includes(q)));
+
+    $('m3-list-count').textContent = `${list.length} expediente(s)`;
+    $('m3-exp-list').innerHTML = list.length ? list.map((e) => `
+      <button type="button" class="list-item${e.numeroActo === selExpId ? ' active' : ''}" data-eid="${esc(e.numeroActo)}">
+        <div>
+          <strong>${esc(e.numeroActo)}</strong>
+          <div class="note">${esc(e.libroNombre)} · ${usd(e.cuantia)}</div>
+        </div>
+        <span class="pill ${e.estado}">${esc(e.estado)}</span>
+      </button>
+    `).join('') : '<div class="empty">Sin expedientes.</div>';
+
+    const exp = db.expedientes.find((x) => x.numeroActo === selExpId);
+    if (!exp) { $('m3-detail-panel').innerHTML = '<div class="empty">Selecciona un expediente de la lista.</div>'; return; }
+
+    $('m3-detail-panel').innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <div class="card-h">
+          <div><h3>${esc(exp.numeroActo)} (${esc(exp.libroCodigo)})</h3><div class="note">${esc(exp.tipoActo)} · ${usd(exp.cuantia)}</div></div>
+          <button type="button" class="btn sm ghost" onclick="window.print()">Imprimir PDF</button>
+        </div>
+        <form id="form-m3-edit" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="row">
+            <div class="field"><label>Forma de Pago</label>
+              <select name="formaPago">
+                <option value="">Seleccionar...</option>
+                <option value="TRANSFERENCIA"${exp.formaPago === 'TRANSFERENCIA' ? ' selected' : ''}>Transferencia</option>
+                <option value="CHEQUE"${exp.formaPago === 'CHEQUE' ? ' selected' : ''}>Cheque</option>
+                <option value="EFECTIVO"${exp.formaPago === 'EFECTIVO' ? ' selected' : ''}>Efectivo</option>
+                <option value="SIN_CUANTIA"${exp.formaPago === 'SIN_CUANTIA' ? ' selected' : ''}>Sin cuantía</option>
+              </select>
+            </div>
+            <div class="field" style="flex:1;"><label>Pagador</label><input name="pagador" value="${esc(exp.pagador)}"></div>
+            <div class="field" style="flex:1;"><label>Beneficiario</label><input name="beneficiario" value="${esc(exp.beneficiario)}"></div>
+          </div>
+          <div class="row">
+            <div class="field" style="flex:1;"><label>Origen de Fondos</label><input name="origenFondos" value="${esc(exp.origenFondos)}"></div>
+            <div class="field" style="flex:1;"><label>Destino de Fondos</label><input name="destinoFondos" value="${esc(exp.destinoFondos)}"></div>
+          </div>
+          <div class="row">
+            <div class="field" style="flex:1;"><label>Observación / Análisis</label><input name="resultadoAnalisis" value="${esc(exp.resultadoAnalisis)}"></div>
+            <div class="field"><label>Estado</label>
+              <select name="estado">
+                <option value="PRELIMINAR"${exp.estado === 'PRELIMINAR' ? ' selected' : ''}>Preliminar</option>
+                <option value="ABIERTO"${exp.estado === 'ABIERTO' ? ' selected' : ''}>Abierto</option>
+                <option value="CERRADO"${exp.estado === 'CERRADO' ? ' selected' : ''}>Cerrado</option>
+              </select>
+            </div>
+          </div>
+          <div><button type="submit" class="btn">Guardar Expediente</button></div>
+        </form>
+      </div>
+    `;
+
+    $('form-m3-edit').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      exp.formaPago = fd.get('formaPago');
+      exp.pagador = fd.get('pagador').trim();
+      exp.beneficiario = fd.get('beneficiario').trim();
+      exp.origenFondos = fd.get('origenFondos').trim();
+      exp.destinoFondos = fd.get('destinoFondos').trim();
+      exp.resultadoAnalisis = fd.get('resultadoAnalisis').trim();
+      exp.estado = fd.get('estado');
+      saveDB();
+      audit('MOD3_EXPEDIENTES', 'EDITAR', 'Expediente', exp.numeroActo, `Estado: ${exp.estado}`);
+      renderMod3();
+    });
+  }
+
+  $('m3-exp-list').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-eid]');
+    if (b) { selExpId = b.dataset.eid; renderMod3(); }
+  });
+  ['f-m3-q', 'f-m3-est'].forEach((id) => { $(id).addEventListener('input', renderMod3); $(id).addEventListener('change', renderMod3); });
+
+  /* ---------- MÓDULO 4: MATRICES DE RIESGO ---------- */
+  function renderMod4() {
+    document.querySelectorAll('#m4-subtabs .subtab').forEach((b) => b.classList.toggle('active', b.dataset.m4 === m4Tab));
+    const box = $('m4-content');
+    if (m4Tab === 'institucional') {
+      const totalPeso = db.matrizInstitucional.reduce((a, f) => a + Number(f.peso || 0), 0) || 100;
+      let wInh = 0, wRes = 0;
+      db.matrizInstitucional.forEach((f) => {
+        f._inh = Number(f.prob) * Number(f.imp);
+        f._res = Number((f._inh * Math.max(0.2, 1 - (Number(f.ef) - 1) * 0.18)).toFixed(2));
+        wInh += f._inh * (Number(f.peso) / totalPeso);
+        wRes += f._res * (Number(f.peso) / totalPeso);
+      });
+      const avgRes = Number(wRes.toFixed(2));
+      const nivel = avgRes >= 12 ? 'ALTO' : avgRes >= 6 ? 'MEDIO' : 'BAJO';
+      box.innerHTML = `
+        <div class="kpi-grid">
+          <div class="kpi"><div class="lbl">Riesgo Inherente</div><div class="val">${wInh.toFixed(2)}</div></div>
+          <div class="kpi"><div class="lbl">Riesgo Residual</div><div class="val">${avgRes}</div></div>
+          <div class="kpi"><div class="lbl">Nivel</div><div style="margin-top:6px;"><span class="pill ${nivel}">${nivel}</span></div></div>
+        </div>
+        <div class="tbl-wrap"><table><thead><tr><th>Factor</th><th>Variable</th><th>Peso %</th><th>Prob.</th><th>Imp.</th><th>Inh.</th><th>Efec.</th><th>Residual</th></tr></thead>
+        <tbody>${db.matrizInstitucional.map((f, i) => `<tr><td><strong>${esc(f.factor)}</strong></td><td>${esc(f.variable)}</td><td><input type="number" style="width:60px;" data-mi="${i}" data-k="peso" value="${f.peso}"></td><td><input type="number" min="1" max="5" style="width:54px;" data-mi="${i}" data-k="prob" value="${f.prob}"></td><td><input type="number" min="1" max="5" style="width:54px;" data-mi="${i}" data-k="imp" value="${f.imp}"></td><td class="num">${f._inh}</td><td><input type="number" min="1" max="5" style="width:54px;" data-mi="${i}" data-k="ef" value="${f.ef}"></td><td class="num"><strong>${f._res}</strong></td></tr>`).join('')}</tbody></table></div>
+      `;
+      box.querySelectorAll('[data-mi]').forEach((inp) => inp.addEventListener('change', () => { db.matrizInstitucional[+inp.dataset.mi][inp.dataset.k] = Number(inp.value); saveDB(); renderMod4(); }));
+    } else if (m4Tab === 'individual') {
+      if (!db.personas.length) { box.innerHTML = '<div class="empty">Sin intervinientes registrados.</div>'; return; }
+      box.innerHTML = `<div class="tbl-wrap"><table>
+        <thead><tr><th>Identificación</th><th>Nombre</th><th>Estado DD</th><th>PEP</th><th>Riesgo</th></tr></thead>
+        <tbody>${db.personas.map((p) => `<tr><td class="num">${esc(p.identificacion)}</td><td>${esc(p.nombres)}</td><td><span class="pill ${p.estadoDD === 'COMPLETADA' ? 'VERDE' : 'MEDIO'}">${p.estadoDD === 'COMPLETADA' ? 'Atendido' : 'Pendiente'}</span></td><td>${p.esPep ? 'Sí' : 'No'}</td><td><span class="pill ${p.nivelRiesgo}">${esc(p.nivelRiesgo)}</span></td></tr>`).join('')}</tbody>
+      </table></div>`;
+    } else {
+      box.innerHTML = '<div class="empty">Sin evaluaciones históricas registradas.</div>';
+    }
+  }
+  $('m4-subtabs').addEventListener('click', (e) => { const b = e.target.closest('[data-m4]'); if (b) { m4Tab = b.dataset.m4; renderMod4(); } });
+  $('btn-m4-excel').addEventListener('click', () => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(db.matrizInstitucional), 'Matriz_Institucional');
+    XLSX.writeFile(wb, 'Notaria81_Matriz_Riesgo.xlsx');
+  });
+
+  /* ---------- MÓDULO 5: ALERTAS ---------- */
+  function renderMod5() {
+    const fE = $('f-m5-estado').value;
+    const fP = $('f-m5-prio').value;
+    const list = db.alertas.filter((a) => (!fE || a.estado === fE) && (!fP || a.prioridad === fP));
+    $('m5-alerts-table').innerHTML = list.length ? `<table>
+      <thead><tr><th>Alerta</th><th>Fecha</th><th>Interviniente</th><th>Acto</th><th>Prioridad</th><th>Estado</th><th></th></tr></thead>
+      <tbody>${list.map((a) => `<tr><td class="num"><strong>${esc(a.id)}</strong></td><td class="num">${esc(a.fecha.slice(0, 10))}</td><td>${esc(a.personaNombre)}</td><td class="num">${esc(a.actoNumero)}</td><td><span class="pill ${a.prioridad}">${a.prioridad}</span></td><td><span class="pill ${a.estado === 'PENDIENTE' ? 'ROJO' : a.estado}">${a.estado}</span></td><td style="text-align:right;"><button type="button" class="btn sm ghost" data-alid="${esc(a.id)}">Analizar</button></td></tr>`).join('')}</tbody>
+    </table>` : '<div class="empty">Sin alertas registradas.</div>';
+  }
+  ['f-m5-estado', 'f-m5-prio'].forEach((id) => $(id).addEventListener('change', renderMod5));
+  $('btn-m5-scan').addEventListener('click', () => { renderMod5(); });
+  $('m5-alerts-table').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-alid]');
+    if (!btn) return;
+    const al = db.alertas.find((x) => x.id === btn.dataset.alid);
+    if (!al) return;
+    const panel = $('m5-analysis-panel');
+    panel.hidden = false;
+    panel.innerHTML = `
+      <div class="card-h"><h3>Análisis de Alerta: ${esc(al.id)}</h3><button type="button" class="btn sm ghost" onclick="document.getElementById('m5-analysis-panel').hidden=true">Cerrar</button></div>
+      <div class="note">${esc(al.motivo)}</div>
+      <form id="form-m5-rev" style="display:flex;flex-direction:column;gap:10px;">
+        <div class="field"><label>Análisis Documentado</label><textarea name="analisis" required>${esc(al.analisisHumano)}</textarea></div>
+        <div class="row">
+          <div class="field" style="flex:1;"><label>Decisión</label><input name="decision" required value="${esc(al.decision)}"></div>
+          <div class="field"><label>Estado</label>
+            <select name="estado">
+              <option value="EN_ANALISIS">En análisis</option>
+              <option value="JUSTIFICADA">Justificada</option>
+              <option value="DESCARTADA">Descartada</option>
+              <option value="ESCALADA">Escalada (ROS)</option>
+            </select>
+          </div>
+        </div>
+        <div><button type="submit" class="btn">Guardar Análisis</button></div>
+      </form>
+    `;
+    $('form-m5-rev').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(ev.target);
+      al.analisisHumano = fd.get('analisis').trim();
+      al.decision = fd.get('decision').trim();
+      al.estado = fd.get('estado');
+      saveDB();
+      audit('MOD5_ALERTAS', 'ANALIZAR', 'Alerta', al.id, al.estado);
+      renderMod5();
+    });
+  });
+
+  /* ---------- MÓDULO 6: REPORTES UAFE / UCAL ---------- */
+  function renderMod6() {
+    $('m6-reports-table').innerHTML = db.reportes.length ? `<table>
+      <thead><tr><th>ID</th><th>Tipo</th><th>Período</th><th>Registros</th><th>Vencimiento</th><th>Estado</th><th>Comprobante</th></tr></thead>
+      <tbody>${db.reportes.map((r) => `<tr><td class="num">${esc(r.id)}</td><td><strong>${esc(r.tipo)}</strong></td><td class="num">${esc(r.periodo)}</td><td class="num">${r.items.length}</td><td class="num">${esc(r.vencimiento)}</td><td><span class="pill">${esc(r.estado)}</span></td><td class="num">${esc(r.comprobante || 'Pendiente')}</td></tr>`).join('')}</tbody>
+    </table>` : '<div class="empty">Sin borradores generados.</div>';
+  }
+  $('form-m6-new').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const tipo = fd.get('tipo_reporte');
+    const periodo = fd.get('periodo').trim();
+    const umbral = Number(getParam('UMBRAL_CONTROL_USD', 10000));
+    const items = tipo === 'RESU' || tipo === 'ACTOS_NOTARIALES' ? db.actos.filter((a) => a.cuantia >= umbral) : tipo === 'ROS' ? db.alertas.filter((a) => a.estado === 'ESCALADA') : [];
+    db.reportes.unshift({ id: 'REP-' + String(db.reportes.length + 1).padStart(4, '0'), tipo, periodo, vencimiento: fd.get('fecha_vencimiento'), responsable: fd.get('responsable'), estado: 'BORRADOR', comprobante: '', items });
+    saveDB();
+    renderMod6();
+  });
+
+  /* ---------- MÓDULO 7: GESTIÓN INSTITUCIONAL ---------- */
+  function renderMod7() {
+    $('m7-table').innerHTML = `<table><thead><tr><th>Categoría</th><th>Título</th><th>Versión</th><th>Vencimiento</th><th>Responsable</th><th>Detalle</th></tr></thead>
+      <tbody>${db.institucional.map((i) => `<tr><td><span class="pill">${esc(i.categoria)}</span></td><td><strong>${esc(i.titulo)}</strong></td><td class="num">${esc(i.version)}</td><td class="num">${esc(i.vencimiento || '—')}</td><td>${esc(i.responsable)}</td><td>${esc(i.detalle)}</td></tr>`).join('')}</tbody></table>`;
+  }
+  $('form-m7-new').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    db.institucional.unshift({ id: db.institucional.length + 1, categoria: fd.get('categoria'), titulo: fd.get('titulo').trim(), version: fd.get('version').trim(), vencimiento: fd.get('fecha_vencimiento'), responsable: fd.get('responsable').trim(), detalle: fd.get('detalle').trim() });
+    saveDB();
+    e.target.reset();
+    renderMod7();
+  });
+
+  /* ---------- MÓDULO 8: INFORMES ---------- */
+  let lastInfRows = [];
+  function renderMod8() {
+    const tipo = $('m8-report-type').value;
+    const anio = $('f-m8-anio').value.trim();
+    const lib = $('f-m8-libro').value;
+    const q = norm($('f-m8-q').value.trim());
+    const actosF = db.actos.filter((a) => (!anio || a.anio === anio) && (!lib || a.libro === lib) && (!q || norm(a.numeroActo).includes(q) || a.intervinientes.some((i) => norm(i.id).includes(q) || norm(i.nombre).includes(q))));
+
+    let rows = [];
+    if (['1', '2', '13', '14'].includes(tipo)) {
+      const list = tipo === '14' ? [...actosF].sort((a, b) => b.cuantia - a.cuantia) : actosF;
+      rows = list.map((a) => ({ Libro: a.libro, Año: a.anio, Mes: a.mes, Fecha: a.fecha, Acto: a.numeroActo, Tipo: a.tipoActo, Cuantia_USD: a.cuantia }));
+    } else if (tipo === '3') {
+      rows = db.personas.map((p) => ({ Identificacion: p.identificacion, Nombre: p.nombres, Estado_DD: p.estadoDD === 'COMPLETADA' ? 'Atendido' : 'Pendiente', PEP: p.esPep ? 'SI' : 'NO' }));
+    } else if (tipo === '6' || tipo === '7') {
+      rows = (tipo === '7' ? db.alertas.filter((a) => a.estado === 'ESCALADA') : db.alertas).map((a) => ({ Alerta: a.id, Persona: a.personaNombre, Acto: a.actoNumero, Estado: a.estado, Decision: a.decision }));
+    } else if (tipo === '11') {
+      rows = db.expedientes.map((e) => ({ Expediente: e.numeroActo, Libro: e.libroCodigo, Cuantia_USD: e.cuantia, Estado: e.estado }));
+    } else if (tipo === '15') {
+      rows = db.personas.filter((p) => p.actosIds.length >= 2).map((p) => ({ Identificacion: p.identificacion, Nombre: p.nombres, Actos: p.actosIds.length, Detalle: p.actosIds.join(', ') }));
+    } else {
+      rows = db.institucional.map((i) => ({ Categoria: i.categoria, Titulo: i.titulo, Version: i.version, Responsable: i.responsable }));
+    }
+
+    lastInfRows = rows;
+    $('m8-kpis').innerHTML = `<div class="kpi"><div class="lbl">Registros</div><div class="val">${rows.length}</div></div><div class="kpi"><div class="lbl">Actos Filtrados</div><div class="val">${actosF.length}</div></div>`;
+    if (!rows.length) { $('m8-output').innerHTML = '<div class="empty">Sin registros para este informe.</div>'; return; }
+    const cols = Object.keys(rows[0]);
+    $('m8-output').innerHTML = `<table><thead><tr>${cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${cols.map((c) => `<td>${typeof r[c] === 'number' && c.includes('USD') ? usd(r[c]) : esc(r[c])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  }
+  ['m8-report-type', 'f-m8-anio', 'f-m8-libro', 'f-m8-q'].forEach((id) => { $(id).addEventListener('input', renderMod8); $(id).addEventListener('change', renderMod8); });
+  $('btn-m8-excel').addEventListener('click', () => {
+    if (!lastInfRows.length) return;
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(lastInfRows), 'Informe');
+    XLSX.writeFile(wb, `Notaria81_Informe_${$('m8-report-type').value}.xlsx`);
+  });
+
+  /* ---------- SEGURIDAD Y AUDITORÍA ---------- */
+  function renderSeguridad() {
+    $('seg-params').innerHTML = `<table><thead><tr><th>Parámetro</th><th>Valor</th><th>Fuente</th><th>Vigencia</th><th></th></tr></thead>
+      <tbody>${db.parametros.map((p, i) => `<tr><td><strong>${esc(p.nombre)}</strong></td><td><input type="number" id="sp-${i}" value="${p.valor}" style="width:110px;"></td><td>${esc(p.fuente)}</td><td class="num">${esc(p.vigencia)}</td><td><button type="button" class="btn sm" data-sp="${i}">Guardar</button></td></tr>`).join('')}</tbody></table>`;
+    $('seg-params').querySelectorAll('[data-sp]').forEach((b) => b.addEventListener('click', () => { db.parametros[+b.dataset.sp].valor = Number($(`sp-${b.dataset.sp}`).value); saveDB(); alert('Guardado.'); }));
+    $('seg-users').innerHTML = `<table><thead><tr><th>Usuario</th><th>Nombre</th><th>Rol</th></tr></thead><tbody>${db.usuarios.map((u) => `<tr><td><code>${esc(u.username)}</code></td><td>${esc(u.nombre)}</td><td>${esc(u.rol)}</td></tr>`).join('')}</tbody></table>`;
+    $('seg-audit').innerHTML = `<table><thead><tr><th>Fecha</th><th>Usuario</th><th>Módulo</th><th>Acción</th><th>Detalle</th></tr></thead><tbody>${db.auditoria.slice(0, 60).map((a) => `<tr><td class="num">${esc(a.fecha.slice(0, 19).replace('T', ' '))}</td><td>${esc(a.usuario)}</td><td>${esc(a.modulo)}</td><td><strong>${esc(a.accion)}</strong></td><td>${esc(a.detalle)}</td></tr>`).join('')}</tbody></table>`;
+  }
+  $('form-seg-user').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    db.usuarios.push({ username: fd.get('username').trim(), nombre: fd.get('nombre').trim(), rol: fd.get('rol'), pass: fd.get('pass'), activo: true });
+    saveDB();
+    e.target.reset();
+    renderSeguridad();
+  });
+})();
+</script>
+</body>
+</html>
