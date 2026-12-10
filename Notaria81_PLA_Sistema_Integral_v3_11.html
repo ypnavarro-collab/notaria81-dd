@@ -3060,7 +3060,54 @@
         selPersonId = ivList.length ? String((firstPend || ivList[0]).id || '').trim().toUpperCase() : null;
         renderMod2();
       });
-    });
+    }); const btnGenPdfDd = $('btn-m2-generar-pdf-dd');
+    if (btnGenPdfDd && p && actObj) {
+      btnGenPdfDd.addEventListener('click', async () => {
+        const origText = btnGenPdfDd.textContent;
+        btnGenPdfDd.disabled = true;
+        btnGenPdfDd.textContent = 'Generando PDF y evaluando riesgo...';
+        try {
+          const resultados = p.verificacionListas || p.resultadosListas || p.listas || {};
+          const resp = await fetch('/api/generar-pdf-dd', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              nombre: p.nombres,
+              cedula: p.identificacion,
+              anio: m2Anio || actObj.anio || '',
+              mes: m2Mes || actObj.mes || '',
+              tipoActo: actObj.tipoActo || 'Acto Notarial',
+              cuantia: actObj.cuantia || 0,
+              esPep: !!p.esPep,
+              resultados
+            })
+          });
+          const data = await resp.json();
+          if (!data.ok) throw new Error(data.error || 'Error generando PDF');
+
+          // Actualizar nivel de riesgo calculado en la ficha de la persona
+          if (data.riesgo && data.riesgo.nivel) {
+            p.nivelRiesgo = data.riesgo.nivel;
+            saveDB();
+          }
+
+          // Descargar el PDF automáticamente en el navegador
+          const link = document.createElement('a');
+          link.href = 'data:application/pdf;base64,' + data.pdfBase64;
+          link.download = data.fileName || `Debida_Diligencia_${p.identificacion}.pdf`;
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+
+          alert(`PDF generado y guardado en Google Drive.\nNivel de Riesgo: ${data.riesgo?.nivel || 'BAJO'} (${data.riesgo?.puntaje || 10}/100)`);
+        } catch (err) {
+          alert('Error al generar el PDF: ' + err.message);
+        } finally {
+          btnGenPdfDd.disabled = false;
+          btnGenPdfDd.textContent = origText;
+        }
+      });
+    }
 
     root.querySelectorAll('[data-sel-iv]').forEach((btn) => {
       btn.addEventListener('click', () => { selPersonId = btn.dataset.selIv; renderMod2(); });
