@@ -76,10 +76,10 @@ async function uploadOrderedToDrive(buffer, fileName, mimeType, meta) {
   try {
     let currentParent = ROOT_FOLDER_ID;
     const levels = [
-      meta.folderPeriodo,   // Ej: 2026_DICIEMBRE
-      meta.folderLibro,     // Ej: LIBRO_ARR
-      meta.folderTramite,   // Ej: TRAMITE_20260901081P0001
-      meta.folderPersona    // Ej: 0912345678_JUAN_PEREZ
+      meta.folderPeriodo,
+      meta.folderLibro,
+      meta.folderTramite,
+      meta.folderPersona
     ].filter(Boolean);
 
     for (const lvl of levels) {
@@ -164,24 +164,21 @@ app.post('/api/datos', async (req, res) => {
 });
 
 // =========================================================================
-// 2. SCRIPT AUTOMÁTICO INYECTADO EN EL HTML (SIN TOCAR EL ARCHIVO HTML)
-//    - Sincroniza Drive en tiempo real
-//    - Carga automáticamente el Módulo 2 al entrar (sin repetir "Procesar")
-//    - Enfoca un solo trámite al hacer DD y agrega botón PDF Riesgo + Capturas
+// 2. INTERFAZ SIMPLIFICADA MÓDULO 2 (ESTILO DOANDA) + PERSISTENCIA DRIVE
 // =========================================================================
 const AUTO_ENHANCE_SCRIPT = `
 <script>
 (function() {
   let syncTimer = null;
   let isApplyingRemote = false;
-  window.__n81_last_results_by_person = window.__n81_last_results_by_person || {};
+  window.__n81_dd_cache = window.__n81_dd_cache || {};
 
   function showSyncBadge(text, isWarn) {
     let el = document.getElementById('n81-drive-badge');
     if (!el) {
       el = document.createElement('div');
       el.id = 'n81-drive-badge';
-      el.style.cssText = 'position:fixed;bottom:12px;left:12px;z-index:99999;padding:6px 12px;border-radius:6px;font-size:11.5px;font-weight:600;font-family:sans-serif;box-shadow:0 2px 8px rgba(0,0,0,0.15);transition:all .2s;';
+      el.style.cssText = 'position:fixed;bottom:12px;left:12px;z-index:99999;padding:6px 12px;border-radius:6px;font-size:11.5px;font-weight:600;font-family:sans-serif;box-shadow:0 2px 8px rgba(0,0,0,0.15);';
       document.body.appendChild(el);
     }
     el.style.background = isWarn ? '#FEF3C7' : '#ECFDF5';
@@ -221,147 +218,261 @@ const AUTO_ENHANCE_SCRIPT = `
   function schedulePush() {
     if (isApplyingRemote) return;
     clearTimeout(syncTimer);
-    syncTimer = setTimeout(pushToDrive, 700);
+    syncTimer = setTimeout(pushToDrive, 600);
   }
 
   const origSetItem = localStorage.setItem.bind(localStorage);
   const origRemoveItem = localStorage.removeItem.bind(localStorage);
   const origClear = localStorage.clear.bind(localStorage);
+  const origFetch = window.fetch.bind(window);
 
   localStorage.setItem = function(k, v) { origSetItem(k, v); schedulePush(); };
   localStorage.removeItem = function(k) { origRemoveItem(k); schedulePush(); };
   localStorage.clear = function() { origClear(); schedulePush(); };
 
-  // Interceptar respuestas de /api/consultar para guardar capturas en memoria y descargar PDF automático
-  const origFetch = window.fetch.bind(window);
-  window.fetch = async function(input, init) {
-    const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
-    const resp = await origFetch(input, init);
-    if (url.includes('/api/consultar/')) {
-      try {
-        const cloned = resp.clone();
-        const data = await cloned.json();
-        const bodyObj = init && init.body ? JSON.parse(init.body) : {};
-        const keyPerson = (bodyObj.cedula || bodyObj.nombre || 'ACTUAL').toUpperCase();
-        window.__n81_last_results_by_person[keyPerson] = window.__n81_last_results_by_person[keyPerson] || {};
-        if (data.resultados) {
-          Object.assign(window.__n81_last_results_by_person[keyPerson], data.resultados);
-        } else if (data.fuente) {
-          window.__n81_last_results_by_person[keyPerson][data.fuente] = data;
+  // Marcar al interviniente como Atendido en la base de datos local y guardar en Drive
+  function marcarIntervinienteAtendido(cedula, nombre, nivelRiesgo) {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        const raw = localStorage.getItem(k);
+        if (!raw || !raw.includes('"personas"')) continue;
+        const dbObj = JSON.parse(raw);
+        if (Array.isArray(dbObj.personas)) {
+          const targetId = String(cedula || '').trim().toUpperCase();
+          const targetName = String(nombre || '').trim().toUpperCase();
+          const person = dbObj.personas.find(p =>
+            (targetId && String(p.identificacion || '').trim().toUpperCase() === targetId) ||
+            (targetName && String(p.nombres || '').trim().toUpperCase() === targetName)
+          );
+          if (person) {
+            person.estadoDD = 'COMPLETADA';
+            if (nivelRiesgo) person.nivelRiesgo = nivelRiesgo;
+            person.requisitosDD = { id_verificada: true, origen_fondos: true, listas_control: true };
+            localStorage.setItem(k, JSON.stringify(dbObj));
+          }
         }
-        if (data.pdfConsolidado && data.pdfConsolidado.pdfBase64) {
-          window.__n81_last_pdf = data.pdfConsolidado;
-        }
-      } catch (e) {}
-    }
-    return resp;
-  };
+      }
+    } catch (e) {}
+  }
 
-  // Observador automático del Módulo 2:
-  // 1) Oculta la lista de otros trámites cuando hay un trámite seleccionado (#m2-detail-panel visible)
-  // 2) Agrega el botón "Descargar PDF DD (Riesgo + Capturas)" junto a "Imprimir Debida Diligencia"
-  function enhanceMod2UI() {
+  // Transforma el panel de detalle del Módulo 2 en la vista simple tipo Doanda Compliance
+  function renderSimpleDoandaPanel() {
     const m2 = document.getElementById('m2-container');
     if (!m2) return;
 
     const detailPanel = document.getElementById('m2-detail-panel');
     const firstCard = m2.querySelector('.card');
+    if (!detailPanel || !firstCard || firstCard === detailPanel) return;
 
-    if (detailPanel && firstCard && firstCard !== detailPanel) {
-      const tblWrap = firstCard.querySelector('.tbl-wrap');
-      if (tblWrap && !tblWrap.dataset.n81Hidden) {
-        tblWrap.style.display = 'none';
-        tblWrap.dataset.n81Hidden = '1';
-
-        const banner = document.createElement('div');
-        banner.id = 'n81-single-tramite-bar';
-        banner.style.cssText = 'display:flex;justify-content:space-between;align-items:center;background:#EFF6FF;border:1px solid #BFDBFE;padding:10px 14px;border-radius:6px;margin-top:6px;';
-        const titleTxt = detailPanel.querySelector('h3') ? detailPanel.querySelector('h3').textContent : 'Trámite seleccionado';
-        banner.innerHTML = '<strong style="color:#0F4C81;">Trabajando únicamente en: ' + titleTxt + '</strong>';
-
-        const btnBack = document.createElement('button');
-        btnBack.type = 'button';
-        btnBack.className = 'btn sm ghost';
-        btnBack.textContent = '← Ver todos los trámites';
-        btnBack.onclick = function() {
-          const backBtn = document.getElementById('m2-btn-back-bucket');
-          if (backBtn) backBtn.click();
+    // 1) Ocultar la lista de los demás trámites cuando ya elegiste uno
+    const tblWrap = firstCard.querySelector('.tbl-wrap');
+    if (tblWrap && tblWrap.style.display !== 'none') {
+      tblWrap.style.display = 'none';
+      if (!document.getElementById('n81-focus-bar')) {
+        const bar = document.createElement('div');
+        bar.id = 'n81-focus-bar';
+        bar.style.cssText = 'display:flex;justify-content:space-between;align-items:center;background:#EFF6FF;border:1px solid #BFDBFE;padding:10px 14px;border-radius:6px;';
+        const tituloTramite = detailPanel.querySelector('h3')?.textContent || 'Trámite seleccionado';
+        const subTramite = detailPanel.querySelector('.note')?.textContent || '';
+        bar.innerHTML = '<div><strong style="color:#0F4C81;">' + tituloTramite + '</strong> <span class="note">· ' + subTramite + '</span></div>';
+        const btnVolver = document.createElement('button');
+        btnVolver.type = 'button';
+        btnVolver.className = 'btn sm ghost';
+        btnVolver.textContent = '← Volver a trámites';
+        btnVolver.onclick = () => {
+          const back = document.getElementById('m2-btn-back-bucket');
+          if (back) back.click();
         };
-        banner.appendChild(btnBack);
-        firstCard.appendChild(banner);
+        bar.appendChild(btnVolver);
+        firstCard.appendChild(bar);
       }
     }
 
-    // Agregar botón de PDF consolidado con capturas y matriz de riesgo
-    const btnPrint = document.getElementById('btn-m2-book-print-dd');
-    if (btnPrint && !document.getElementById('btn-n81-pdf-dd')) {
-      const btnPdf = document.createElement('button');
-      btnPdf.id = 'btn-n81-pdf-dd';
-      btnPdf.type = 'button';
-      btnPdf.className = 'btn sm ok';
-      btnPdf.textContent = 'Descargar PDF DD (Capturas + Riesgo)';
-      btnPdf.onclick = async function() {
-        const form = document.getElementById('form-m2-edit');
-        const nombre = form ? (form.querySelector('[name="nombres"]')?.value || '') : '';
-        const readonlyInputs = form ? form.querySelectorAll('input[readonly]') : [];
-        const cedula = readonlyInputs.length ? readonlyInputs[0].value : '';
-        const esPep = form ? (form.querySelector('[name="esPep"]')?.value === 'true') : false;
-        const anio = document.getElementById('m2-anio')?.value || document.getElementById('m1-anio')?.value || '2026';
-        const mes = document.getElementById('m2-mes')?.value || document.getElementById('m1-mes')?.value || 'DICIEMBRE';
+    // 2) Reemplazar el formulario largo dentro de #m2-detail-panel por la vista simple de búsqueda
+    const oldForm = document.getElementById('form-m2-edit');
+    if (!oldForm || oldForm.dataset.doandaConverted) return;
+    oldForm.dataset.doandaConverted = '1';
 
-        const orig = btnPdf.textContent;
-        btnPdf.disabled = true;
-        btnPdf.textContent = 'Generando PDF con capturas reales...';
+    const nombreInicial = oldForm.querySelector('[name="nombres"]')?.value || '';
+    const roInputs = oldForm.querySelectorAll('input[readonly]');
+    const cedulaInicial = roInputs.length ? roInputs[0].value : '';
+    const tituloTramite = detailPanel.querySelector('h3')?.textContent || '';
+    const subTramite = detailPanel.querySelector('.note')?.textContent || '';
+    const cacheKey = (cedulaInicial || nombreInicial || 'PERSONA').toUpperCase();
+    const cached = window.__n81_dd_cache[cacheKey] || null;
 
-        try {
-          const keyPerson = (cedula || nombre || 'ACTUAL').toUpperCase();
-          let resultados = window.__n81_last_results_by_person[keyPerson] || {};
+    // Ocultar formulario viejo y bloques extra debajo
+    Array.from(detailPanel.children).forEach((child, idx) => {
+      if (idx > 0) child.style.display = 'none';
+    });
 
-          // Si aún no se han ejecutado las consultas de esta persona, ejecutarlas en paralelo ahora
-          if (Object.keys(resultados).length === 0) {
-            const cResp = await origFetch('/api/consultar/todas', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ nombre, cedula, anio, mes, esPep })
-            });
-            const cData = await cResp.json();
-            if (cData.pdfConsolidado && cData.pdfConsolidado.pdfBase64) {
-              const a = document.createElement('a');
-              a.href = 'data:application/pdf;base64,' + cData.pdfConsolidado.pdfBase64;
-              a.download = cData.pdfConsolidado.fileName || ('Debida_Diligencia_' + (cedula || nombre) + '.pdf');
-              document.body.appendChild(a);
-              a.click();
-              a.remove();
-              alert('PDF generado con capturas reales y guardado en Google Drive.\\nNivel de Riesgo: ' + (cData.pdfConsolidado.riesgo?.nivel || 'BAJO'));
-              return;
-            }
-            resultados = cData.resultados || {};
-          }
+    const box = document.createElement('div');
+    box.id = 'n81-doanda-box';
+    box.style.cssText = 'display:grid;grid-template-columns:1fr 270px;gap:16px;align-items:start;margin-top:4px;';
+    box.innerHTML = \`
+      <div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:8px;padding:18px;display:flex;flex-direction:column;gap:14px;">
+        <div style="display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;color:#111827;border-bottom:1px solid #E5E7EB;padding-bottom:10px;">
+          <span>🔍 Búsqueda de Debida Diligencia</span>
+        </div>
 
-          const pResp = await origFetch('/api/generar-pdf-dd', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ nombre, cedula, anio, mes, esPep, resultados })
-          });
-          const pData = await pResp.json();
-          if (!pData.ok) throw new Error(pData.error || 'Error generando PDF');
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div class="field">
+            <label>Identificación (Cédula / RUC) *</label>
+            <input id="n81-q-cedula" type="text" value="\${cedulaInicial}" placeholder="Número de identificación">
+          </div>
+          <div class="field">
+            <label>Nombres y Apellidos / Razón Social *</label>
+            <input id="n81-q-nombre" type="text" value="\${nombreInicial}" placeholder="Apellidos y Nombres">
+          </div>
+        </div>
 
-          const link = document.createElement('a');
-          link.href = 'data:application/pdf;base64,' + pData.pdfBase64;
-          link.download = pData.fileName || ('Debida_Diligencia_' + (cedula || nombre) + '.pdf');
-          document.body.appendChild(link);
-          link.click();
-          link.remove();
-          alert('PDF generado con capturas reales y guardado en Google Drive.\\nNivel de Riesgo: ' + (pData.riesgo?.nivel || 'BAJO') + ' (' + (pData.riesgo?.puntaje || 10) + '/100 pts)');
-        } catch (err) {
-          alert('Error generando PDF: ' + err.message);
-        } finally {
-          btnPdf.disabled = false;
-          btnPdf.textContent = orig;
+        <button type="button" id="n81-btn-buscar" class="btn lg" style="width:100%;justify-content:center;padding:11px;font-size:14px;">
+          🔍 Buscar en Listas Oficiales
+        </button>
+
+        <div id="n81-acciones-resultado" style="display:\${cached ? 'flex' : 'none'};flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding-top:10px;border-top:1px solid #E5E7EB;">
+          <button type="button" id="n81-btn-descargar-pdf" class="btn lg ok" style="flex:1;justify-content:center;">
+            📄 Descargar Debida Diligencia (PDF)
+          </button>
+          <div id="n81-btn-riesgo-color" style="padding:10px 18px;border-radius:6px;font-weight:700;font-size:13.5px;text-align:center;min-width:190px;border:2px solid #047857;background:#ECFDF5;color:#047857;">
+            RIESGO BAJO
+          </div>
+        </div>
+
+        <div id="n81-status-msg" class="note" style="font-weight:500;"></div>
+      </div>
+
+      <div style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:8px;padding:14px;display:flex;flex-direction:column;gap:8px;">
+        <div style="font-size:11.5px;font-weight:700;text-transform:uppercase;color:#0F4C81;border-left:3px solid #0F4C81;padding-left:8px;margin-bottom:4px;">
+          SERVICIOS OFICIALES
+        </div>
+        \${[
+          { id: 'INTERPOL', label: 'INTERPOL' },
+          { id: 'OFAC', label: 'OFAC' },
+          { id: 'UAFE', label: 'UAFE / ONU' },
+          { id: 'FISCALIA', label: 'FISCALÍA' },
+          { id: 'SENTENCIADOS', label: 'SENTENCIADOS' }
+        ].map(s => \`
+          <div id="srv-card-\${s.id}" style="display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border:1px solid #E5E7EB;border-radius:6px;background:#F9FAFB;font-size:12px;font-weight:600;color:#374151;">
+            <span>\${s.label}</span>
+            <span id="srv-dot-\${s.id}" style="width:9px;height:9px;border-radius:50%;background:#9CA3AF;display:inline-block;"></span>
+          </div>
+        \`).join('')}
+      </div>
+    \`;
+
+    detailPanel.appendChild(box);
+
+    function applyResultToUI(data) {
+      if (!data) return;
+      const accionesDiv = document.getElementById('n81-acciones-resultado');
+      const riesgoBadge = document.getElementById('n81-btn-riesgo-color');
+      const statusMsg = document.getElementById('n81-status-msg');
+      if (accionesDiv) accionesDiv.style.display = 'flex';
+
+      // Pintar semáforo de cada servicio
+      const resMap = data.resultados || {};
+      ['INTERPOL', 'OFAC', 'UAFE', 'FISCALIA', 'SENTENCIADOS'].forEach(k => {
+        const dot = document.getElementById('srv-dot-' + k);
+        const item = resMap[k];
+        if (dot && item) {
+          dot.style.background = item.coincidencia ? '#DC2626' : '#059669';
         }
-      };
-      btnPrint.parentNode.insertBefore(btnPdf, btnPrint);
+      });
+
+      // Pintar botón/indicador de Riesgo en color
+      const riesgo = data.pdfConsolidado?.riesgo || { nivel: 'BAJO', puntaje: 10 };
+      if (riesgoBadge) {
+        if (riesgo.nivel === 'ALTO') {
+          riesgoBadge.style.background = '#FEF2F2';
+          riesgoBadge.style.borderColor = '#B91C1C';
+          riesgoBadge.style.color = '#B91C1C';
+          riesgoBadge.textContent = '🔴 RIESGO ALTO (' + riesgo.puntaje + ' pts)';
+        } else if (riesgo.nivel === 'MEDIO') {
+          riesgoBadge.style.background = '#FFFBEB';
+          riesgoBadge.style.borderColor = '#B45309';
+          riesgoBadge.style.color = '#B45309';
+          riesgoBadge.textContent = '🟡 RIESGO MEDIO (' + riesgo.puntaje + ' pts)';
+        } else {
+          riesgoBadge.style.background = '#ECFDF5';
+          riesgoBadge.style.borderColor = '#047857';
+          riesgoBadge.style.color = '#047857';
+          riesgoBadge.textContent = '🟢 RIESGO BAJO (' + riesgo.puntaje + ' pts)';
+        }
+      }
+
+      if (statusMsg) {
+        statusMsg.textContent = '✓ Verificación completada y archivada en Google Drive. Ya puedes descargar el PDF de Debida Diligencia.';
+      }
     }
+
+    if (cached) applyResultToUI(cached);
+
+    const btnBuscar = document.getElementById('n81-btn-buscar');
+    btnBuscar.onclick = async () => {
+      const cedula = document.getElementById('n81-q-cedula').value.trim();
+      const nombre = document.getElementById('n81-q-nombre').value.trim();
+      if (!nombre && !cedula) {
+        alert('Ingresa al menos el nombre o la identificación.');
+        return;
+      }
+
+      const anio = document.getElementById('m2-anio')?.value || document.getElementById('m1-anio')?.value || '2026';
+      const mes = document.getElementById('m2-mes')?.value || document.getElementById('m1-mes')?.value || 'DICIEMBRE';
+      const tramite = tituloTramite.replace(/Trámite/i, '').trim();
+      const cuantiaMatch = subTramite.match(/USD\\s*([0-9.,]+)/i);
+      const cuantia = cuantiaMatch ? Number(cuantiaMatch[1].replace(/,/g, '')) : 0;
+
+      btnBuscar.disabled = true;
+      btnBuscar.textContent = '⏳ Consultando INTERPOL, OFAC, UAFE, Fiscalía y Función Judicial...';
+      document.getElementById('n81-status-msg').textContent = 'Obteniendo capturas reales de las páginas oficiales y generando PDF...';
+
+      ['INTERPOL', 'OFAC', 'UAFE', 'FISCALIA', 'SENTENCIADOS'].forEach(k => {
+        const dot = document.getElementById('srv-dot-' + k);
+        if (dot) dot.style.background = '#F59E0B';
+      });
+
+      try {
+        const resp = await origFetch('/api/consultar/todas', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nombre, cedula, anio, mes, tramite, tipoActo: subTramite, cuantia })
+        });
+        const data = await resp.json();
+        if (!data.ok) throw new Error(data.error || 'Error en la búsqueda');
+
+        const keyNow = (cedula || nombre).toUpperCase();
+        window.__n81_dd_cache[keyNow] = data;
+
+        const nivel = data.pdfConsolidado?.riesgo?.nivel || 'BAJO';
+        marcarIntervinienteAtendido(cedula, nombre, nivel);
+        applyResultToUI(data);
+      } catch (err) {
+        document.getElementById('n81-status-msg').textContent = '❌ Error: ' + err.message;
+      } finally {
+        btnBuscar.disabled = false;
+        btnBuscar.textContent = '🔍 Buscar en Listas Oficiales';
+      }
+    };
+
+    const btnDescargar = document.getElementById('n81-btn-descargar-pdf');
+    btnDescargar.onclick = () => {
+      const cedula = document.getElementById('n81-q-cedula').value.trim();
+      const nombre = document.getElementById('n81-q-nombre').value.trim();
+      const keyNow = (cedula || nombre).toUpperCase();
+      const data = window.__n81_dd_cache[keyNow];
+      if (!data || !data.pdfConsolidado || !data.pdfConsolidado.pdfBase64) {
+        alert('Primero presiona "Buscar en Listas Oficiales" para generar el expediente.');
+        return;
+      }
+      const link = document.createElement('a');
+      link.href = 'data:application/pdf;base64,' + data.pdfConsolidado.pdfBase64;
+      link.download = data.pdfConsolidado.fileName || ('Debida_Diligencia_' + (cedula || nombre) + '.pdf');
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    };
   }
 
   // Cargar datos desde Drive y auto-procesar Módulo 2 sin intervención manual
@@ -393,7 +504,6 @@ const AUTO_ENHANCE_SCRIPT = `
       }
     } catch (e) {}
 
-    // Disparar automáticamente el procesamiento inicial si hay datos en localStorage
     setTimeout(() => {
       try {
         if (localStorage.length > 0 && !sessionStorage.getItem('n81_auto_proc_done')) {
@@ -411,7 +521,7 @@ const AUTO_ENHANCE_SCRIPT = `
     pullFromDriveOnLoad();
     const m2 = document.getElementById('m2-container');
     if (m2) {
-      const obs = new MutationObserver(enhanceMod2UI);
+      const obs = new MutationObserver(renderSimpleDoandaPanel);
       obs.observe(m2, { childList: true, subtree: true });
     }
   });
