@@ -1,15 +1,14 @@
 {
-  "name": "notaria81-debida-diligencia-servidor",
-  "version": "1.0.0",
-  "description": "Servidor local de automatización para consultas de Debida Diligencia PLA/FT - Notaría 81 de Guayaquil",
-  "main": "servidor_dd.js",
+  "name": "notaria81-debida-diligencia",
+  "version": "1.1.0",
   "scripts": {
     "start": "node servidor_dd.js"
   },
   "dependencies": {
-    "axios": "^1.7.7",
+    "axios": "^1.6.7",
     "cors": "^2.8.5",
-    "express": "^4.21.1",
-    "playwright": "^1.48.2"
+    "express": "^4.18.2",
+    "googleapis": "^134.0.0",
+    "playwright": "1.42.0"
   }
 }
