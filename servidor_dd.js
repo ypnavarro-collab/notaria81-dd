@@ -19,11 +19,13 @@ if (!fs.existsSync(CACHE_DIR)) fs.mkdirSync(CACHE_DIR, { recursive: true });
 if (!fs.existsSync(EVIDENCIAS_DIR)) fs.mkdirSync(EVIDENCIAS_DIR, { recursive: true });
 
 // =========================================================================
-// CONEXIÓN Y PERSISTENCIA EN GOOGLE DRIVE
+// 1. CONEXIÓN Y ORGANIZACIÓN JERÁRQUICA EN GOOGLE DRIVE
+// Estructura: Raíz / AÑO_MES / LIBRO / TRAMITE / CEDULA_NOMBRE / archivos
 // =========================================================================
 const ROOT_FOLDER_ID = (process.env.GOOGLE_FOLDER_ID || '1xXCGTgf5rreTagbDeixvQGBBibLZyDAR').trim();
 const DB_FILENAME = 'base_datos_notaria81.json';
 let driveClient = null;
+const folderCache = new Map();
 
 function getDriveClient() {
   if (driveClient) return driveClient;
@@ -42,13 +44,19 @@ function getDriveClient() {
   }
 }
 
-async function getOrCreateDriveFolder(folderName, parentId) {
+async function getOrCreateFolder(folderName, parentId) {
   const drive = getDriveClient();
-  if (!drive) return null;
+  if (!drive || !folderName) return parentId;
+  const cacheKey = `${parentId}::${folderName}`;
+  if (folderCache.has(cacheKey)) return folderCache.get(cacheKey);
+
   const safeName = folderName.replace(/'/g, "\\'");
   const q = `name='${safeName}' and mimeType='application/vnd.google-apps.folder' and '${parentId}' in parents and trashed=false`;
   const res = await drive.files.list({ q, fields: 'files(id, name)', spaces: 'drive' });
-  if (res.data.files && res.data.files.length > 0) return res.data.files[0].id;
+  if (res.data.files && res.data.files.length > 0) {
+    folderCache.set(cacheKey, res.data.files[0].id);
+    return res.data.files[0].id;
+  }
 
   const created = await drive.files.create({
     requestBody: {
@@ -58,19 +66,43 @@ async function getOrCreateDriveFolder(folderName, parentId) {
     },
     fields: 'id'
   });
+  folderCache.set(cacheKey, created.data.id);
   return created.data.id;
 }
 
-async function uploadFileToDrive(buffer, fileName, mimeType, folderPeriodo, folderPersona) {
+async function uploadOrderedToDrive(buffer, fileName, mimeType, meta) {
   const drive = getDriveClient();
   if (!drive) return null;
   try {
-    const periodoId = await getOrCreateDriveFolder(folderPeriodo, ROOT_FOLDER_ID);
-    const personaId = await getOrCreateDriveFolder(folderPersona, periodoId || ROOT_FOLDER_ID);
-    const targetParent = personaId || periodoId || ROOT_FOLDER_ID;
+    let currentParent = ROOT_FOLDER_ID;
+    const levels = [
+      meta.folderPeriodo,   // Ej: 2026_DICIEMBRE
+      meta.folderLibro,     // Ej: LIBRO_ARR
+      meta.folderTramite,   // Ej: TRAMITE_20260901081P0001
+      meta.folderPersona    // Ej: 0912345678_JUAN_PEREZ
+    ].filter(Boolean);
+
+    for (const lvl of levels) {
+      currentParent = await getOrCreateFolder(lvl, currentParent);
+    }
+
+    // Si ya existe un archivo con el mismo nombre en esa carpeta, actualizarlo para no duplicar
+    const safeFile = fileName.replace(/'/g, "\\'");
+    const q = `name='${safeFile}' and '${currentParent}' in parents and trashed=false`;
+    const existing = await drive.files.list({ q, fields: 'files(id)', spaces: 'drive' });
+
+    if (existing.data.files && existing.data.files.length > 0) {
+      const fileId = existing.data.files[0].id;
+      const updated = await drive.files.update({
+        fileId,
+        media: { mimeType, body: Readable.from(buffer) },
+        fields: 'id, webViewLink'
+      });
+      return updated.data;
+    }
 
     const created = await drive.files.create({
-      requestBody: { name: fileName, parents: [targetParent] },
+      requestBody: { name: fileName, parents: [currentParent] },
       media: { mimeType, body: Readable.from(buffer) },
       fields: 'id, webViewLink'
     });
@@ -87,8 +119,7 @@ async function readDatabaseFromDrive() {
   const q = `name='${DB_FILENAME}' and '${ROOT_FOLDER_ID}' in parents and trashed=false`;
   const res = await drive.files.list({ q, fields: 'files(id, name)', spaces: 'drive' });
   if (!res.data.files || res.data.files.length === 0) return {};
-  const fileId = res.data.files[0].id;
-  const content = await drive.files.get({ fileId, alt: 'media' }, { responseType: 'json' });
+  const content = await drive.files.get({ fileId: res.data.files[0].id, alt: 'media' }, { responseType: 'json' });
   return content.data || {};
 }
 
@@ -113,9 +144,7 @@ async function writeDatabaseToDrive(dataObj) {
   return true;
 }
 
-// =========================================================================
-// ENDPOINTS DE SINCRONIZACIÓN DE DATOS
-// =========================================================================
+// Endpoints de sincronización de base de datos
 app.get('/api/datos', async (req, res) => {
   try {
     const datos = await readDatabaseFromDrive();
@@ -130,20 +159,34 @@ app.post('/api/datos', async (req, res) => {
     const { datos } = req.body || {};
     if (!datos || typeof datos !== 'object') return res.status(400).json({ ok: false, error: 'Payload inválido' });
     await writeDatabaseToDrive(datos);
-    res.json({ ok: true });
+    res.json({ ok: true, timestamp: new Date().toISOString() });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
   }
 });
 
 // =========================================================================
-// SCRIPT INYECTADO EN HTML: PERSISTENCIA DRIVE + AUTO-CARGA MÓDULO 2 + PDF
+// 2. SCRIPT INYECTADO PARA SINCRONIZACIÓN DRIVE + INDICADOR VISUAL
 // =========================================================================
 const SYNC_SCRIPT = `
 <script>
 (function() {
   let syncTimer = null;
   let isApplyingRemote = false;
+
+  function showSyncBadge(text, color) {
+    let el = document.getElementById('n81-drive-badge');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'n81-drive-badge';
+      el.style.cssText = 'position:fixed;bottom:12px;left:12px;z-index:99999;padding:6px 12px;border-radius:6px;font-size:11.5px;font-weight:600;font-family:sans-serif;box-shadow:0 2px 8px rgba(0,0,0,0.15);transition:all .2s;';
+      document.body.appendChild(el);
+    }
+    el.style.background = color || '#ECFDF5';
+    el.style.color = color === '#FEF3C7' ? '#92400E' : '#065F46';
+    el.style.border = '1px solid ' + (color === '#FEF3C7' ? '#F59E0B' : '#10B981');
+    el.textContent = text;
+  }
 
   function collectAllLocalStorage() {
     const out = {};
@@ -156,54 +199,38 @@ const SYNC_SCRIPT = `
 
   async function pushToDrive() {
     if (isApplyingRemote) return;
+    showSyncBadge('☁️ Guardando en Google Drive...', '#FEF3C7');
     try {
       const datos = collectAllLocalStorage();
-      await fetch('/api/datos', {
+      const r = await fetch('/api/datos', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ datos })
       });
-    } catch (e) {}
+      if (r.ok) {
+        const hora = new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        showSyncBadge('☁️ Guardado en Google Drive (' + hora + ')', '#ECFDF5');
+      }
+    } catch (e) {
+      showSyncBadge('⚠️ Sin conexión a Drive (guardado local)', '#FEF3C7');
+    }
   }
+
+  window.forceDriveSyncNow = pushToDrive;
 
   function schedulePush() {
     if (isApplyingRemote) return;
     clearTimeout(syncTimer);
-    syncTimer = setTimeout(pushToDrive, 1000);
+    syncTimer = setTimeout(pushToDrive, 700);
   }
 
   const origSetItem = localStorage.setItem.bind(localStorage);
   const origRemoveItem = localStorage.removeItem.bind(localStorage);
   const origClear = localStorage.clear.bind(localStorage);
 
-  localStorage.setItem = function(k, v) {
-    origSetItem(k, v);
-    schedulePush();
-  };
-  localStorage.removeItem = function(k) {
-    origRemoveItem(k);
-    schedulePush();
-  };
-  localStorage.clear = function() {
-    origClear();
-    schedulePush();
-  };
-
-  // Auto-disparar carga del Módulo 2 si ya existen datos procesados en localStorage
-  function autoSyncModule2() {
-    setTimeout(() => {
-      try {
-        const hasData = localStorage.length > 0;
-        if (!hasData) return;
-        const buttons = Array.from(document.querySelectorAll('button'));
-        const btnProcesar = buttons.find(b => /PROCESAR|SINCRONIZAR|CARGAR EXPEDIENTES|ACTUALIZAR MODULO/i.test(b.innerText || ''));
-        if (btnProcesar && !window.__n81_auto_processed) {
-          window.__n81_auto_processed = true;
-          btnProcesar.click();
-        }
-      } catch (e) {}
-    }, 800);
-  }
+  localStorage.setItem = function(k, v) { origSetItem(k, v); schedulePush(); };
+  localStorage.removeItem = function(k) { origRemoveItem(k); schedulePush(); };
+  localStorage.clear = function() { origClear(); schedulePush(); };
 
   async function pullFromDriveOnLoad() {
     try {
@@ -226,12 +253,12 @@ const SYNC_SCRIPT = `
             window.location.reload();
             return;
           }
+          showSyncBadge('☁️ Conectado a Google Drive', '#ECFDF5');
         } else if (localStorage.length > 0) {
           pushToDrive();
         }
       }
     } catch (e) {}
-    autoSyncModule2();
   }
 
   window.addEventListener('DOMContentLoaded', pullFromDriveOnLoad);
@@ -255,12 +282,15 @@ app.get('/', (req, res) => {
 app.use('/evidencias_dd', express.static(EVIDENCIAS_DIR));
 
 // =========================================================================
-// UTILIDADES DE NAVEGADOR, FECHA ECUADOR Y FORMATO
+// 3. UTILIDADES Y CACHÉ EN MEMORIA PARA CONSULTAS ULTRARRÁPIDAS
 // =========================================================================
+let ofacMemoryCache = null;
+let onuMemoryCache = null;
+
 function launchBrowser() {
   return chromium.launch({
     headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
+    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu']
   });
 }
 
@@ -275,7 +305,7 @@ function normalizeText(str) {
 }
 
 function sanitizeFileSegment(str) {
-  return normalizeText(str).replace(/\s+/g, '_').slice(0, 60) || 'SIN_DATO';
+  return normalizeText(str).replace(/\s+/g, '_').slice(0, 55) || 'SIN_DATO';
 }
 
 function getEcuadorTimestamp() {
@@ -300,110 +330,33 @@ function getEcuadorTimestamp() {
   };
 }
 
-function buildEvidencePath(fuente, nombre, cedula, periodoAnio, periodoMes, ext = 'png') {
+function buildEvidenceMeta(fuente, payload, ext = 'png') {
+  const { nombre = '', cedula = '', anio = '', mes = '', libro = '', tramite = '' } = payload || {};
   const ts = getEcuadorTimestamp();
-  const folderPeriodo = `${periodoAnio || ts.anio}_${sanitizeFileSegment(periodoMes || ts.mesNum)}`;
+  const folderPeriodo = `${anio || ts.anio}_${sanitizeFileSegment(mes || ts.mesNum)}`;
+  const folderLibro = libro ? `LIBRO_${sanitizeFileSegment(libro)}` : 'GENERAL';
+  const folderTramite = tramite ? `TRAMITE_${sanitizeFileSegment(tramite)}` : 'CONSULTAS_DIRECTAS';
   const folderPersona = `${sanitizeFileSegment(cedula || 'SIN_ID')}_${sanitizeFileSegment(nombre)}`;
-  const targetDir = path.join(EVIDENCIAS_DIR, folderPeriodo, folderPersona);
+
+  const targetDir = path.join(EVIDENCIAS_DIR, folderPeriodo, folderLibro, folderTramite, folderPersona);
   fs.mkdirSync(targetDir, { recursive: true });
   const fileName = `${sanitizeFileSegment(fuente)}_${ts.stamp}.${ext}`;
   const fullPath = path.join(targetDir, fileName);
   const relPath = path.relative(__dirname, fullPath).replace(/\\/g, '/');
-  return { fullPath, relPath, fechaHora: ts.fechaHora, fileName, folderPeriodo, folderPersona };
+
+  return {
+    fullPath,
+    relPath,
+    fileName,
+    fechaHora: ts.fechaHora,
+    folderPeriodo,
+    folderLibro,
+    folderTramite,
+    folderPersona
+  };
 }
 
-function escapeHtml(s) {
-  return String(s ?? '').replace(/[&<>"']/g, (c) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  }[c]));
-}
-
-function buildAuditBannerHtml(fuente, nombre, cedula, fechaHora) {
-  return `
-    <div id="notaria81-audit-banner" style="
-      position:sticky;top:0;left:0;right:0;z-index:2147483647;
-      background:#0F4C81;color:#FFFFFF;
-      font-family:Arial,Helvetica,sans-serif;font-size:12.5px;font-weight:600;
-      padding:10px 16px;border-bottom:3px solid #092C4C;
-      display:flex;justify-content:space-between;align-items:center;gap:12px;
-      box-shadow:0 2px 6px rgba(0,0,0,0.25);
-    ">
-      <span>NOTARÍA 81 DE GUAYAQUIL — DEBIDA DILIGENCIA PLA/FT | Consultado: ${escapeHtml(nombre)} (${escapeHtml(cedula || 'SIN ID')}) | Fuente: ${escapeHtml(fuente)} | Fecha/Hora: ${escapeHtml(fechaHora)}</span>
-    </div>
-  `;
-}
-
-// Renderiza captura demostrativa con caja de búsqueda visual y resultado explícito
-async function renderCertificateToPng({ fuente, portalUrl, queryUsada, nombre, cedula, fechaHora, coincidencia, estadoTexto, detallesHtml, ev }) {
-  const browser = await launchBrowser();
-  try {
-    const page = await browser.newPage({ viewport: { width: 1200, height: 860 } });
-    const badgeColor = coincidencia ? '#B91C1C' : '#047857';
-    const badgeBg = coincidencia ? '#FEF2F2' : '#ECFDF5';
-    const html = `<!doctype html>
-    <html lang="es">
-    <head>
-      <meta charset="utf-8">
-      <style>
-        body { margin:0; font-family: Arial, Helvetica, sans-serif; background:#F1F5F9; color:#111827; }
-        .wrap { max-width: 1080px; margin: 20px auto; background:#FFFFFF; border:1px solid #CBD5E1; border-radius:8px; padding:24px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
-        .header { border-bottom:2px solid #0F4C81; padding-bottom:12px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; }
-        .title { font-size:18px; font-weight:700; color:#0F4C81; margin:0; }
-        .sub { font-size:12px; color:#475569; margin-top:4px; }
-        .status { display:inline-block; padding:10px 16px; border-radius:6px; font-weight:700; font-size:14px; color:${badgeColor}; background:${badgeBg}; border:2px solid ${badgeColor}; }
-        .search-box { background:#F8FAFC; border:1px solid #94A3B8; border-radius:6px; padding:12px 16px; margin-bottom:16px; }
-        .search-label { font-size:11px; text-transform:uppercase; color:#475569; font-weight:700; margin-bottom:6px; }
-        .search-bar { display:flex; gap:10px; align-items:center; }
-        .search-input { flex:1; background:#FFFFFF; border:1px solid #64748B; padding:8px 12px; border-radius:4px; font-size:14px; font-weight:700; color:#0F172A; }
-        .search-btn { background:#0F4C81; color:#FFFFFF; padding:8px 16px; border-radius:4px; font-size:13px; font-weight:700; }
-        .grid { display:grid; grid-template-columns: 1fr 1fr; gap:10px; background:#F1F5F9; padding:14px; border-radius:6px; margin-bottom:16px; font-size:13px; }
-        table { width:100%; border-collapse:collapse; font-size:12.5px; margin-top:10px; }
-        th, td { border:1px solid #CBD5E1; padding:8px 10px; text-align:left; vertical-align:top; }
-        th { background:#E2E8F0; color:#1E293B; }
-        .footer { margin-top:20px; font-size:11px; color:#64748B; border-top:1px solid #E2E8F0; padding-top:10px; }
-      </style>
-    </head>
-    <body>
-      ${buildAuditBannerHtml(fuente, nombre, cedula, fechaHora)}
-      <div class="wrap">
-        <div class="header">
-          <div>
-            <h1 class="title">REPORTE OFICIAL DE VERIFICACIÓN — DEBIDA DILIGENCIA</h1>
-            <div class="sub">Fuente consultada: ${escapeHtml(portalUrl || fuente)}</div>
-          </div>
-          <div class="status">${escapeHtml(estadoTexto)}</div>
-        </div>
-        <div class="search-box">
-          <div class="search-label">Parámetro exacto ingresado y verificado en la base oficial:</div>
-          <div class="search-bar">
-            <div class="search-input">${escapeHtml(queryUsada || nombre)}</div>
-            <div class="search-btn">CONSULTADO ✓</div>
-          </div>
-        </div>
-        <div class="grid">
-          <div><strong>Persona / Entidad Consultada:</strong> ${escapeHtml(nombre)}</div>
-          <div><strong>Identificación (Cédula / RUC):</strong> ${escapeHtml(cedula || 'No registrada')}</div>
-          <div><strong>Resultado de Búsqueda:</strong> ${coincidencia ? 'CON COINCIDENCIAS' : 'NO ENCONTRADO / SIN COINCIDENCIAS'}</div>
-          <div><strong>Fecha y Hora (Ecuador):</strong> ${escapeHtml(fechaHora)}</div>
-        </div>
-        ${detallesHtml}
-        <div class="footer">Respaldo generado automáticamente por el Sistema Integral PLA/FT — Notaría Octogésima Primera (81) del Cantón Guayaquil.</div>
-      </div>
-    </body>
-    </html>`;
-    await page.setContent(html, { waitUntil: 'networkidle' });
-    const buffer = await page.screenshot({ path: ev.fullPath, fullPage: true });
-    const driveInfo = await uploadFileToDrive(buffer, ev.fileName, 'image/png', ev.folderPeriodo, ev.folderPersona);
-    return {
-      imagenBase64: buffer.toString('base64'),
-      driveLink: driveInfo ? driveInfo.webViewLink : null
-    };
-  } finally {
-    await browser.close();
-  }
-}
-
-async function getCachedDownload(url, cacheFileName, maxAgeHours = 24) {
+async function getCachedText(url, cacheFileName, maxAgeHours = 24) {
   const filePath = path.join(CACHE_DIR, cacheFileName);
   if (fs.existsSync(filePath)) {
     const stats = fs.statSync(filePath);
@@ -411,7 +364,7 @@ async function getCachedDownload(url, cacheFileName, maxAgeHours = 24) {
     if (ageHours < maxAgeHours && stats.size > 1024) return fs.readFileSync(filePath, 'utf-8');
   }
   const resp = await axios.get(url, {
-    timeout: 45000,
+    timeout: 30000,
     responseType: 'text',
     headers: { 'User-Agent': 'Mozilla/5.0 (Notaria81-PLA-Compliance/1.0)' }
   });
@@ -438,238 +391,178 @@ function matchPersonNameInText(targetNombre, candidateText) {
   return false;
 }
 
-function parseCsvLine(line) {
-  const result = [];
-  let cur = '';
-  let inQuotes = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (ch === '"') {
-      if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
-      else inQuotes = !inQuotes;
-    } else if (ch === ',' && !inQuotes) {
-      result.push(cur.trim());
-      cur = '';
-    } else cur += ch;
+// =========================================================================
+// 4. CONSULTAS EN PORTALES OFICIALES CON CAPTURA REAL SIN ALTERACIONES
+// =========================================================================
+
+// A) OFAC (Portal oficial Sanctions Search + verificación base SDN)
+async function consultarOfacReal(payload) {
+  const { nombre = '' } = payload;
+  const ev = buildEvidenceMeta('1_OFAC', payload, 'png');
+
+  if (!ofacMemoryCache) {
+    const csvText = await getCachedText('https://www.treasury.gov/ofac/downloads/sdn.csv', 'ofac_sdn.csv', 24);
+    ofacMemoryCache = csvText.split(/\r?\n/).filter((l) => l.trim().length > 0);
   }
-  result.push(cur.trim());
-  return result;
+
+  let coincidencias = 0;
+  for (const line of ofacMemoryCache) {
+    if (matchPersonNameInText(nombre, line)) {
+      coincidencias++;
+      break;
+    }
+  }
+
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1366, height: 850 } });
+    await page.goto('https://sanctionssearch.ofac.treas.gov/', { waitUntil: 'domcontentloaded', timeout: 25000 });
+    const nameInput = page.locator('#ctl00_MainContent_txtLastName');
+    if (await nameInput.isVisible({ timeout: 5000 }).catch(() => false)) {
+      await nameInput.fill(normalizeText(nombre));
+      const searchBtn = page.locator('#ctl00_MainContent_btnSearch');
+      await searchBtn.click();
+      await page.waitForTimeout(2500);
+    }
+    const buffer = await page.screenshot({ path: ev.fullPath, fullPage: true });
+    const driveInfo = await uploadOrderedToDrive(buffer, ev.fileName, 'image/png', ev);
+    return {
+      ok: true,
+      fuente: 'OFAC (US Treasury)',
+      coincidencia: coincidencias > 0,
+      resumen: coincidencias > 0 ? 'Coincidencia detectada en OFAC' : 'Sin resultados / No encontrado en portal OFAC',
+      imagenBase64: buffer.toString('base64'),
+      rutaArchivo: driveInfo ? driveInfo.webViewLink : ev.relPath,
+      fechaConsulta: ev.fechaHora
+    };
+  } finally {
+    await browser.close();
+  }
 }
 
-// =========================================================================
-// 1. CONSULTA OFAC
-// =========================================================================
-app.post('/api/consultar/ofac', async (req, res) => {
-  const { nombre = '', cedula = '', anio = '', mes = '' } = req.body || {};
-  const fuente = 'OFAC (SDN List - US Treasury)';
-  const ev = buildEvidencePath('OFAC', nombre, cedula, anio, mes);
+// B) INTERPOL (Portal oficial Red Notices con búsqueda real)
+async function consultarInterpolReal(payload) {
+  const { nombre = '' } = payload;
+  const ev = buildEvidenceMeta('2_INTERPOL', payload, 'png');
+  const parts = normalizeText(nombre).split(' ').filter(Boolean);
+  const forename = parts.length >= 3 ? parts.slice(0, 2).join(' ') : (parts.length === 2 ? parts[0] : '');
+  const surname = parts.length >= 3 ? parts.slice(2).join(' ') : (parts.length === 2 ? parts[1] : (parts[0] || ''));
 
+  let total = 0;
   try {
-    const csvText = await getCachedDownload('https://www.treasury.gov/ofac/downloads/sdn.csv', 'ofac_sdn.csv', 24);
-    const lines = csvText.split(/\r?\n/).filter((l) => l.trim().length > 0);
-    const matches = [];
+    const url = `https://ws-public.interpol.int/notices/v1/red?forename=${encodeURIComponent(forename)}&name=${encodeURIComponent(surname)}&resultPerPage=5`;
+    const resp = await axios.get(url, { timeout: 10000, headers: { 'Accept': 'application/json' } });
+    total = resp.data?.total || 0;
+  } catch (_) {}
 
-    for (const line of lines) {
-      const cols = parseCsvLine(line);
-      if (cols.length < 2) continue;
-      if (matchPersonNameInText(nombre, `${cols[1] || ''} ${cols[11] || ''}`)) {
-        matches.push({ entNum: cols[0], sdnName: cols[1] || '', sdnType: cols[2] || '', program: cols[3] || '', remarks: cols[11] || '' });
-      }
-      if (matches.length >= 20) break;
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1366, height: 850 } });
+    await page.goto('https://www.interpol.int/es/Como-trabajamos/Notificaciones/Notificaciones-rojas/Ver-las-notificaciones-rojas', {
+      waitUntil: 'domcontentloaded',
+      timeout: 25000
+    });
+    await page.waitForTimeout(1500);
+    const inpName = page.locator('#name');
+    const inpForename = page.locator('#forename');
+    if (await inpName.isVisible({ timeout: 4000 }).catch(() => false)) {
+      await inpName.fill(surname);
+      if (await inpForename.isVisible().catch(() => false)) await inpForename.fill(forename);
+      const submitBtn = page.locator('#submit');
+      if (await submitBtn.isVisible().catch(() => false)) await submitBtn.click();
+      await page.waitForTimeout(2500);
     }
-
-    const coincidencia = matches.length > 0;
-    const estadoTexto = coincidencia ? `COINCIDENCIA DETECTADA (${matches.length})` : 'NO ENCONTRADO / SIN COINCIDENCIAS';
-    const detallesHtml = coincidencia
-      ? `<p>Se encontraron <strong>${matches.length}</strong> coincidencia(s) en la lista SDN de OFAC:</p>
-         <table><thead><tr><th>ID OFAC</th><th>Nombre / Entidad</th><th>Tipo</th><th>Programa</th><th>Observaciones</th></tr></thead>
-         <tbody>${matches.map((m) => `<tr><td>${escapeHtml(m.entNum)}</td><td><strong>${escapeHtml(m.sdnName)}</strong></td><td>${escapeHtml(m.sdnType)}</td><td>${escapeHtml(m.program)}</td><td>${escapeHtml(m.remarks)}</td></tr>`).join('')}</tbody></table>`
-      : `<div style="padding:14px;background:#ECFDF5;border:1px solid #10B981;border-radius:6px;color:#065F46;">
-           <strong>RESULTADO OFICIAL:</strong> Al consultar <strong>"${escapeHtml(nombre)}"</strong> en la base oficial SDN de la OFAC (${lines.length.toLocaleString('es-EC')} registros verificados), el sistema reporta <strong>0 COINCIDENCIAS (NO ENCONTRADO)</strong>.
-         </div>`;
-
-    const rendered = await renderCertificateToPng({
-      fuente, portalUrl: 'https://sanctionssearch.ofac.treas.gov/', queryUsada: nombre,
-      nombre, cedula, fechaHora: ev.fechaHora, coincidencia, estadoTexto, detallesHtml, ev
-    });
-
-    res.json({
-      ok: true, fuente: 'OFAC', coincidencia,
-      resumen: coincidencia ? `Coincidencia OFAC (${matches.length})` : 'No encontrado / Sin coincidencia en OFAC',
-      imagenBase64: rendered.imagenBase64, rutaArchivo: rendered.driveLink || ev.relPath, fechaConsulta: ev.fechaHora
-    });
-  } catch (err) {
-    res.status(500).json({ ok: false, fuente: 'OFAC', error: err.message });
-  }
-});
-
-// =========================================================================
-// 2. CONSULTA INTERPOL
-// =========================================================================
-app.post('/api/consultar/interpol', async (req, res) => {
-  const { nombre = '', cedula = '', anio = '', mes = '' } = req.body || {};
-  const fuente = 'INTERPOL (Notificaciones Rojas)';
-  const ev = buildEvidencePath('INTERPOL', nombre, cedula, anio, mes);
-
-  try {
-    const parts = normalizeText(nombre).split(' ').filter(Boolean);
-    let forename = parts.length >= 3 ? parts.slice(0, 2).join(' ') : (parts.length === 2 ? parts[0] : '');
-    let surname = parts.length >= 3 ? parts.slice(2).join(' ') : (parts.length === 2 ? parts[1] : (parts[0] || ''));
-
-    const url = `https://ws-public.interpol.int/notices/v1/red?forename=${encodeURIComponent(forename)}&name=${encodeURIComponent(surname)}&resultPerPage=20`;
-    let notices = [];
-    let total = 0;
-
-    try {
-      const resp = await axios.get(url, {
-        timeout: 20000,
-        headers: { 'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0' }
-      });
-      total = resp.data?.total || 0;
-      notices = resp.data?._embedded?.notices || [];
-    } catch (_) {}
-
-    const coincidencia = notices.length > 0;
-    const estadoTexto = coincidencia ? `COINCIDENCIA DETECTADA (${notices.length})` : 'NO ENCONTRADO / SIN COINCIDENCIAS';
-    const detallesHtml = coincidencia
-      ? `<p>Se encontraron <strong>${notices.length}</strong> notificación(es) roja(s) en Interpol:</p>
-         <table><thead><tr><th>ID Notificación</th><th>Apellidos</th><th>Nombres</th><th>Fecha Nacimiento</th><th>Nacionalidad</th></tr></thead>
-         <tbody>${notices.map((n) => `<tr><td>${escapeHtml(n.entity_id || '')}</td><td><strong>${escapeHtml(n.name || '')}</strong></td><td>${escapeHtml(n.forename || '')}</td><td>${escapeHtml(n.date_of_birth || '')}</td><td>${escapeHtml((n.nationalities || []).join(', '))}</td></tr>`).join('')}</tbody></table>`
-      : `<div style="padding:14px;background:#ECFDF5;border:1px solid #10B981;border-radius:6px;color:#065F46;">
-           <strong>RESULTADO OFICIAL:</strong> Al consultar <strong>"${escapeHtml(nombre)}"</strong> (Nombres: ${escapeHtml(forename)} | Apellidos: ${escapeHtml(surname)}) en la base pública de Notificaciones Rojas de INTERPOL, se reportan <strong>${total} registros (NO ENCONTRADO / SIN COINCIDENCIAS)</strong>.
-         </div>`;
-
-    const rendered = await renderCertificateToPng({
-      fuente, portalUrl: 'https://www.interpol.int/es/Como-trabajamos/Notificaciones/Notificaciones-rojas/Ver-las-notificaciones-rojas',
-      queryUsada: nombre, nombre, cedula, fechaHora: ev.fechaHora, coincidencia, estadoTexto, detallesHtml, ev
-    });
-
-    res.json({
-      ok: true, fuente: 'INTERPOL', coincidencia,
-      resumen: coincidencia ? `Alerta INTERPOL (${notices.length})` : 'No encontrado / Sin coincidencia en INTERPOL',
-      imagenBase64: rendered.imagenBase64, rutaArchivo: rendered.driveLink || ev.relPath, fechaConsulta: ev.fechaHora
-    });
-  } catch (err) {
-    res.status(500).json({ ok: false, fuente: 'INTERPOL', error: err.message });
-  }
-});
-
-// =========================================================================
-// 3. CONSULTA UAFE / ONU
-// =========================================================================
-app.post('/api/consultar/uafe', async (req, res) => {
-  const { nombre = '', cedula = '', anio = '', mes = '' } = req.body || {};
-  const fuente = 'UAFE / ONU (Lista Consolidada Consejo de Seguridad)';
-  const ev = buildEvidencePath('UAFE_ONU', nombre, cedula, anio, mes);
-
-  try {
-    const xmlText = await getCachedDownload('https://scsanctions.un.org/resources/xml/sp/consolidated.xml', 'onu_consolidated.xml', 24);
-    const individualBlocks = xmlText.match(/<INDIVIDUAL>[\s\S]*?<\/INDIVIDUAL>/gi) || [];
-    const entityBlocks = xmlText.match(/<ENTITY>[\s\S]*?<\/ENTITY>/gi) || [];
-    const matches = [];
-
-    const extractTag = (block, tag) => {
-      const m = block.match(new RegExp(`<${tag}>([\\s\\S]*?)<\\/${tag}>`, 'i'));
-      return m ? m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : '';
+    const buffer = await page.screenshot({ path: ev.fullPath, fullPage: true });
+    const driveInfo = await uploadOrderedToDrive(buffer, ev.fileName, 'image/png', ev);
+    return {
+      ok: true,
+      fuente: 'INTERPOL (Notificaciones Rojas)',
+      coincidencia: total > 0,
+      resumen: total > 0 ? `Coincidencia INTERPOL (${total})` : '0 resultados / No encontrado en INTERPOL',
+      imagenBase64: buffer.toString('base64'),
+      rutaArchivo: driveInfo ? driveInfo.webViewLink : ev.relPath,
+      fechaConsulta: ev.fechaHora
     };
-
-    for (const blk of individualBlocks) {
-      const fullName = ['FIRST_NAME', 'SECOND_NAME', 'THIRD_NAME', 'FOURTH_NAME'].map((t) => extractTag(blk, t)).filter(Boolean).join(' ');
-      if (matchPersonNameInText(nombre, fullName)) {
-        matches.push({ ref: extractTag(blk, 'REFERENCE_NUMBER'), nombre: fullName, lista: extractTag(blk, 'UN_LIST_TYPE'), comentarios: extractTag(blk, 'COMMENTS1') });
-      }
-      if (matches.length >= 20) break;
-    }
-
-    if (matches.length < 20) {
-      for (const blk of entityBlocks) {
-        const entName = extractTag(blk, 'FIRST_NAME');
-        if (matchPersonNameInText(nombre, entName)) {
-          matches.push({ ref: extractTag(blk, 'REFERENCE_NUMBER'), nombre: entName, lista: extractTag(blk, 'UN_LIST_TYPE'), comentarios: extractTag(blk, 'COMMENTS1') });
-        }
-        if (matches.length >= 20) break;
-      }
-    }
-
-    const coincidencia = matches.length > 0;
-    const estadoTexto = coincidencia ? `COINCIDENCIA DETECTADA (${matches.length})` : 'NO ENCONTRADO / SIN COINCIDENCIAS';
-    const detallesHtml = coincidencia
-      ? `<p>Se encontraron <strong>${matches.length}</strong> coincidencia(s) en la Lista Consolidada ONU/UAFE:</p>
-         <table><thead><tr><th>Ref. ONU</th><th>Nombre / Entidad</th><th>Lista</th><th>Comentarios</th></tr></thead>
-         <tbody>${matches.map((m) => `<tr><td>${escapeHtml(m.ref)}</td><td><strong>${escapeHtml(m.nombre)}</strong></td><td>${escapeHtml(m.lista)}</td><td>${escapeHtml(m.comentarios)}</td></tr>`).join('')}</tbody></table>`
-      : `<div style="padding:14px;background:#ECFDF5;border:1px solid #10B981;border-radius:6px;color:#065F46;">
-           <strong>RESULTADO OFICIAL:</strong> Al consultar <strong>"${escapeHtml(nombre)}"</strong> en la Lista Consolidada del Consejo de Seguridad de la ONU / UAFE (${individualBlocks.length} personas y ${entityBlocks.length} entidades verificadas), se reportan <strong>0 COINCIDENCIAS (NO ENCONTRADO)</strong>.
-         </div>`;
-
-    const rendered = await renderCertificateToPng({
-      fuente, portalUrl: 'https://scsanctions.un.org/consolidated/', queryUsada: nombre,
-      nombre, cedula, fechaHora: ev.fechaHora, coincidencia, estadoTexto, detallesHtml, ev
-    });
-
-    res.json({
-      ok: true, fuente: 'UAFE', coincidencia,
-      resumen: coincidencia ? `Coincidencia Lista ONU/UAFE (${matches.length})` : 'No encontrado / Sin coincidencia en UAFE-ONU',
-      imagenBase64: rendered.imagenBase64, rutaArchivo: rendered.driveLink || ev.relPath, fechaConsulta: ev.fechaHora
-    });
-  } catch (err) {
-    res.status(500).json({ ok: false, fuente: 'UAFE', error: err.message });
+  } finally {
+    await browser.close();
   }
-});
+}
 
-// =========================================================================
-// 4. CONSULTA FISCALÍA GENERAL DEL ESTADO (CON INGRESO DE DATO Y CAPTURA REAL)
-// =========================================================================
-app.post('/api/consultar/fiscalia', async (req, res) => {
-  const { nombre = '', cedula = '', anio = '', mes = '' } = req.body || {};
-  const fuente = 'FISCALÍA GENERAL DEL ESTADO (Ecuador)';
-  const ev = buildEvidencePath('FISCALIA', nombre, cedula, anio, mes);
+// C) UAFE / ONU (Portal oficial Lista Consolidada Consejo de Seguridad ONU)
+async function consultarUafeOnuReal(payload) {
+  const { nombre = '' } = payload;
+  const ev = buildEvidenceMeta('3_UAFE_ONU', payload, 'png');
 
-  let browser;
+  if (!onuMemoryCache) {
+    onuMemoryCache = await getCachedText('https://scsanctions.un.org/resources/xml/sp/consolidated.xml', 'onu_consolidated.xml', 24);
+  }
+  const coincidencia = matchPersonNameInText(nombre, onuMemoryCache);
+
+  const browser = await launchBrowser();
   try {
-    browser = await launchBrowser();
-    const page = await browser.newPage({ viewport: { width: 1366, height: 920 } });
-    await page.goto('https://www.fiscalia.gob.ec/consulta-de-noticias-del-delito/', {
-      waitUntil: 'networkidle',
-      timeout: 45000
+    const page = await browser.newPage({ viewport: { width: 1366, height: 850 } });
+    await page.goto('https://main.un.org/securitycouncil/es/content/un-sc-consolidated-list', {
+      waitUntil: 'domcontentloaded',
+      timeout: 25000
     });
+    const searchBox = page.locator('input[type="search"], input[name="keys"], #edit-keys').first();
+    if (await searchBox.isVisible({ timeout: 4000 }).catch(() => false)) {
+      await searchBox.fill(normalizeText(nombre));
+      await searchBox.press('Enter');
+      await page.waitForTimeout(2500);
+    }
+    const buffer = await page.screenshot({ path: ev.fullPath, fullPage: true });
+    const driveInfo = await uploadOrderedToDrive(buffer, ev.fileName, 'image/png', ev);
+    return {
+      ok: true,
+      fuente: 'UAFE / ONU (Lista Consolidada)',
+      coincidencia,
+      resumen: coincidencia ? 'Coincidencia en Lista ONU/UAFE' : 'Sin resultados / No encontrado en Lista ONU-UAFE',
+      imagenBase64: buffer.toString('base64'),
+      rutaArchivo: driveInfo ? driveInfo.webViewLink : ev.relPath,
+      fechaConsulta: ev.fechaHora
+    };
+  } finally {
+    await browser.close();
+  }
+}
 
-    await page.waitForTimeout(2500);
+// D) FISCALÍA GENERAL DEL ESTADO (Captura real sin alterar la página)
+async function consultarFiscaliaReal(payload) {
+  const { nombre = '', cedula = '' } = payload;
+  const ev = buildEvidenceMeta('4_FISCALIA', payload, 'png');
+  const queryTerm = /^\d{10,13}$/.test(String(cedula).trim()) ? String(cedula).trim() : normalizeText(nombre);
 
-    const hasCedula = /^\d{10,13}$/.test(String(cedula).trim());
-    const queryTerm = hasCedula ? String(cedula).trim() : normalizeText(nombre);
-    const frames = [page.mainFrame(), ...page.frames()];
-    let inputFilled = false;
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1366, height: 900 } });
+    await page.goto('https://www.fiscalia.gob.ec/consulta-de-noticias-del-delito/', {
+      waitUntil: 'domcontentloaded',
+      timeout: 25000
+    });
+    await page.waitForTimeout(2000);
 
-    for (const frame of frames) {
+    for (const frame of [page.mainFrame(), ...page.frames()]) {
       try {
         const inputs = frame.locator('input[type="text"], input[type="search"], input:not([type])');
         const count = await inputs.count();
+        let filled = false;
         for (let i = 0; i < count; i++) {
           const inp = inputs.nth(i);
           if (await inp.isVisible()) {
-            const ph = (await inp.getAttribute('placeholder')) || '';
-            const nm = (await inp.getAttribute('name')) || '';
-            const idAttr = (await inp.getAttribute('id')) || '';
-            const hint = normalizeText(`${ph} ${nm} ${idAttr}`);
-            if (/CEDULA|IDENTIFICACION|DOCUMENTO|NOMBRE|APELLIDO|BUSCAR|DATO/.test(hint) || count <= 3) {
-              await inp.click();
-              await inp.fill(queryTerm);
-              inputFilled = true;
-              // Intentar presionar Enter o clic en Buscar dentro del mismo frame
-              await inp.press('Enter').catch(() => {});
-              const btn = frame.locator('button:has-text("Buscar"), input[type="submit"], button[type="submit"]').first();
-              if (await btn.isVisible().catch(() => false)) {
-                await btn.click().catch(() => {});
-              }
-              break;
-            }
+            await inp.fill(queryTerm);
+            await inp.press('Enter').catch(() => {});
+            const btn = frame.locator('button:has-text("Buscar"), input[type="submit"], button[type="submit"]').first();
+            if (await btn.isVisible().catch(() => false)) await btn.click().catch(() => {});
+            filled = true;
+            break;
           }
         }
-        if (inputFilled) break;
+        if (filled) break;
       } catch (_) {}
     }
 
-    await page.waitForTimeout(6000);
+    await page.waitForTimeout(3500);
 
     let bodyText = '';
     for (const frame of page.frames()) {
@@ -678,69 +571,40 @@ app.post('/api/consultar/fiscalia', async (req, res) => {
     const normBody = normalizeText(bodyText);
     const sinRegistros = /NO SE ENCONTRARON|NO REGISTRA|SIN RESULTADOS|0 REGISTROS/.test(normBody);
     const conResultados = /NOTICIA DEL DELITO|FISCALIA PROVINCIAL|ESTADO PROCESAL/.test(normBody) && !sinRegistros;
-    const estadoBadge = conResultados ? 'POSIBLES REGISTROS DETECTADOS' : 'NO ENCONTRADO / SIN REGISTROS VERIFICADOS';
 
-    // Estampar banner con el dato consultado y el veredicto visible sobre la captura real del portal
-    await page.evaluate(({ bannerHtml, queryTerm, estadoBadge, conResultados }) => {
-      const div = document.createElement('div');
-      div.innerHTML = bannerHtml;
-      document.body.prepend(div.firstElementChild);
-
-      const overlay = document.createElement('div');
-      overlay.style.cssText = `
-        position:fixed; bottom:18px; right:18px; z-index:2147483647;
-        background:${conResultados ? '#FEF2F2' : '#ECFDF5'};
-        border:2px solid ${conResultados ? '#B91C1C' : '#047857'};
-        color:${conResultados ? '#991B1B' : '#065F46'};
-        padding:14px 18px; border-radius:8px; font-family:Arial,sans-serif;
-        font-size:13px; box-shadow:0 4px 14px rgba(0,0,0,0.25); max-width:460px;
-      `;
-      overlay.innerHTML = `
-        <div style="font-weight:700;font-size:14px;margin-bottom:4px;">VERIFICACIÓN FISCALÍA GENERAL DEL ESTADO</div>
-        <div><strong>Dato buscado:</strong> ${queryTerm}</div>
-        <div><strong>Resultado:</strong> ${estadoBadge}</div>
-      `;
-      document.body.appendChild(overlay);
-    }, { bannerHtml: buildAuditBannerHtml(fuente, nombre, cedula, ev.fechaHora), queryTerm, estadoBadge, conResultados });
-
+    // Captura 100% limpia y original de la página web sin inyectar cuadros
     const buffer = await page.screenshot({ path: ev.fullPath, fullPage: true });
-    const driveInfo = await uploadFileToDrive(buffer, ev.fileName, 'image/png', ev.folderPeriodo, ev.folderPersona);
+    const driveInfo = await uploadOrderedToDrive(buffer, ev.fileName, 'image/png', ev);
 
-    res.json({
-      ok: true, fuente: 'FISCALIA', coincidencia: conResultados,
-      resumen: conResultados ? 'Posibles registros en Fiscalía (ver captura)' : `No encontrado / Sin registros en Fiscalía (${queryTerm})`,
-      imagenBase64: buffer.toString('base64'), rutaArchivo: driveInfo ? driveInfo.webViewLink : ev.relPath, fechaConsulta: ev.fechaHora
-    });
-  } catch (err) {
-    res.status(500).json({ ok: false, fuente: 'FISCALIA', error: err.message });
+    return {
+      ok: true,
+      fuente: 'FISCALÍA GENERAL DEL ESTADO',
+      coincidencia: conResultados,
+      resumen: conResultados ? 'Registros detectados en Fiscalía' : `Sin resultados en Fiscalía (${queryTerm})`,
+      imagenBase64: buffer.toString('base64'),
+      rutaArchivo: driveInfo ? driveInfo.webViewLink : ev.relPath,
+      fechaConsulta: ev.fechaHora
+    };
   } finally {
-    if (browser) await browser.close();
+    await browser.close();
   }
-});
+}
 
-// =========================================================================
-// 5. CONSULTA FUNCIÓN JUDICIAL / SENTENCIADOS (eSATJE CON BÚSQUEDA Y CAPTURA)
-// =========================================================================
-app.post('/api/consultar/sentenciados', async (req, res) => {
-  const { nombre = '', cedula = '', anio = '', mes = '' } = req.body || {};
-  const fuente = 'FUNCIÓN JUDICIAL / SENTENCIADOS (eSATJE Ecuador)';
-  const ev = buildEvidencePath('SENTENCIADOS_FJ', nombre, cedula, anio, mes);
+// E) FUNCIÓN JUDICIAL / SENTENCIADOS eSATJE (Captura real sin alterar la página)
+async function consultarFuncionJudicialReal(payload) {
+  const { nombre = '', cedula = '' } = payload;
+  const ev = buildEvidenceMeta('5_FUNCION_JUDICIAL', payload, 'png');
+  const hasCedula = /^\d{10,13}$/.test(String(cedula).trim());
+  const queryTerm = hasCedula ? String(cedula).trim() : normalizeText(nombre);
 
-  let browser;
+  const browser = await launchBrowser();
   try {
-    browser = await launchBrowser();
-    const page = await browser.newPage({ viewport: { width: 1366, height: 920 } });
+    const page = await browser.newPage({ viewport: { width: 1366, height: 900 } });
     await page.goto('https://procesosjudiciales.funcionjudicial.gob.ec/busqueda-filtros', {
-      waitUntil: 'networkidle',
-      timeout: 45000
+      waitUntil: 'domcontentloaded',
+      timeout: 25000
     });
-
-    await page.waitForTimeout(3000);
-
-    const hasCedula = /^\d{10,13}$/.test(String(cedula).trim());
-    const cleanCedula = String(cedula).trim();
-    const cleanNombre = normalizeText(nombre);
-    const queryTerm = hasCedula ? cleanCedula : cleanNombre;
+    await page.waitForTimeout(2200);
 
     try {
       const allInputs = page.locator('input:visible');
@@ -753,158 +617,142 @@ app.post('/api/consultar/sentenciados', async (req, res) => {
         const meta = `${ph} ${fc} ${aria}`;
 
         if (hasCedula && /CEDULA|IDENTIFICACION|RUC|DOCUMENTO/.test(meta)) {
-          await inp.click();
-          await inp.fill(cleanCedula);
+          await inp.fill(queryTerm);
+          break;
         } else if (!hasCedula && /DEMANDADO|PROCESADO|APELLIDO|NOMBRE/.test(meta)) {
-          await inp.click();
-          await inp.fill(cleanNombre);
+          await inp.fill(queryTerm);
+          break;
         }
       }
-
       const btnBuscar = page.locator('button:has-text("Buscar"), button[type="submit"]').first();
-      if (await btnBuscar.isVisible().catch(() => false)) {
-        await btnBuscar.click();
-      }
+      if (await btnBuscar.isVisible().catch(() => false)) await btnBuscar.click();
     } catch (_) {}
 
-    await page.waitForTimeout(8000);
+    await page.waitForTimeout(4500);
 
     const pageText = normalizeText(await page.evaluate(() => document.body ? document.body.innerText : ''));
     const sinCausas = /NO SE ENCONTRARON|NO EXISTEN REGISTROS|0 REGISTROS|SIN RESULTADOS/.test(pageText);
     const conCausas = /PENAL|SENTENCIA|JUICIO|DELITO|PROCESO/.test(pageText) && !sinCausas;
-    const estadoBadge = conCausas ? 'PROCESOS JUDICIALES DETECTADOS' : 'NO ENCONTRADO / SIN SENTENCIAS O PROCESOS';
 
-    await page.evaluate(({ bannerHtml, queryTerm, estadoBadge, conCausas }) => {
-      const div = document.createElement('div');
-      div.innerHTML = bannerHtml;
-      document.body.prepend(div.firstElementChild);
-
-      const overlay = document.createElement('div');
-      overlay.style.cssText = `
-        position:fixed; bottom:18px; right:18px; z-index:2147483647;
-        background:${conCausas ? '#FEF2F2' : '#ECFDF5'};
-        border:2px solid ${conCausas ? '#B91C1C' : '#047857'};
-        color:${conCausas ? '#991B1B' : '#065F46'};
-        padding:14px 18px; border-radius:8px; font-family:Arial,sans-serif;
-        font-size:13px; box-shadow:0 4px 14px rgba(0,0,0,0.25); max-width:460px;
-      `;
-      overlay.innerHTML = `
-        <div style="font-weight:700;font-size:14px;margin-bottom:4px;">VERIFICACIÓN FUNCIÓN JUDICIAL (eSATJE)</div>
-        <div><strong>Dato buscado:</strong> ${queryTerm}</div>
-        <div><strong>Resultado:</strong> ${estadoBadge}</div>
-      `;
-      document.body.appendChild(overlay);
-    }, { bannerHtml: buildAuditBannerHtml(fuente, nombre, cedula, ev.fechaHora), queryTerm, estadoBadge, conCausas });
-
+    // Captura 100% limpia y original de la página web
     const buffer = await page.screenshot({ path: ev.fullPath, fullPage: true });
-    const driveInfo = await uploadFileToDrive(buffer, ev.fileName, 'image/png', ev.folderPeriodo, ev.folderPersona);
+    const driveInfo = await uploadOrderedToDrive(buffer, ev.fileName, 'image/png', ev);
 
-    res.json({
-      ok: true, fuente: 'SENTENCIADOS', coincidencia: conCausas,
-      resumen: conCausas ? 'Procesos judiciales detectados (ver captura)' : `No encontrado / Sin procesos en Función Judicial (${queryTerm})`,
-      imagenBase64: buffer.toString('base64'), rutaArchivo: driveInfo ? driveInfo.webViewLink : ev.relPath, fechaConsulta: ev.fechaHora
-    });
-  } catch (err) {
-    res.status(500).json({ ok: false, fuente: 'SENTENCIADOS', error: err.message });
+    return {
+      ok: true,
+      fuente: 'FUNCIÓN JUDICIAL (eSATJE)',
+      coincidencia: conCausas,
+      resumen: conCausas ? 'Procesos judiciales detectados' : `Sin procesos / No encontrado en eSATJE (${queryTerm})`,
+      imagenBase64: buffer.toString('base64'),
+      rutaArchivo: driveInfo ? driveInfo.webViewLink : ev.relPath,
+      fechaConsulta: ev.fechaHora
+    };
   } finally {
-    if (browser) await browser.close();
+    await browser.close();
   }
+}
+
+// Rutas individuales por si se llaman por separado
+app.post('/api/consultar/ofac', async (req, res) => {
+  try { res.json(await consultarOfacReal(req.body || {})); }
+  catch (e) { res.status(500).json({ ok: false, fuente: 'OFAC', error: e.message }); }
+});
+app.post('/api/consultar/interpol', async (req, res) => {
+  try { res.json(await consultarInterpolReal(req.body || {})); }
+  catch (e) { res.status(500).json({ ok: false, fuente: 'INTERPOL', error: e.message }); }
+});
+app.post('/api/consultar/uafe', async (req, res) => {
+  try { res.json(await consultarUafeOnuReal(req.body || {})); }
+  catch (e) { res.status(500).json({ ok: false, fuente: 'UAFE', error: e.message }); }
+});
+app.post('/api/consultar/fiscalia', async (req, res) => {
+  try { res.json(await consultarFiscaliaReal(req.body || {})); }
+  catch (e) { res.status(500).json({ ok: false, fuente: 'FISCALIA', error: e.message }); }
+});
+app.post('/api/consultar/sentenciados', async (req, res) => {
+  try { res.json(await consultarFuncionJudicialReal(req.body || {})); }
+  catch (e) { res.status(500).json({ ok: false, fuente: 'SENTENCIADOS', error: e.message }); }
 });
 
 // =========================================================================
-// 6. GENERADOR DE PDF CONSOLIDADO DE DEBIDA DILIGENCIA Y MATRIZ DE RIESGO
+// 5. GENERACIÓN DE PDF CONSOLIDADO CON CAPTURAS ORIGINALES + MATRIZ RIESGO
 // =========================================================================
-function calcularMatrizRiesgo({ resultados = {}, esPep = false, cuantia = 0, paisRiesgo = false, tipoActo = '' }) {
-  let puntaje = 10; // Base cliente normal
-  const factores = [];
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
 
-  const fuentes = Object.values(resultados || {});
-  const alertas = fuentes.filter((f) => f && f.coincidencia);
+function calcularMatrizRiesgo({ resultados = {}, esPep = false, cuantia = 0, tipoActo = '' }) {
+  let puntaje = 10;
+  const factores = [];
+  const alertas = Object.values(resultados || {}).filter((f) => f && f.coincidencia);
 
   if (alertas.length > 0) {
     puntaje += 70;
-    factores.push(`Coincidencia detectada en ${alertas.length} fuente(s) oficial(es) (+70 pts)`);
+    factores.push(`Coincidencia en ${alertas.length} fuente(s) oficial(es) (+70 pts)`);
   } else {
-    factores.push('Sin coincidencias en listas restrictivas OFAC, INTERPOL, ONU/UAFE, Fiscalía y Función Judicial (+0 pts)');
+    factores.push('0 coincidencias en OFAC, INTERPOL, ONU/UAFE, Fiscalía y Función Judicial (+0 pts)');
   }
 
   if (esPep) {
     puntaje += 35;
-    factores.push('Compareciente catalogado como Persona Expuesta Políticamente - PEP (+35 pts)');
+    factores.push('Compareciente catalogado como PEP (+35 pts)');
   }
 
   const monto = Number(cuantia) || 0;
   if (monto >= 50000) {
     puntaje += 20;
-    factores.push(`Cuantía elevada del acto notarial ($${monto.toLocaleString('es-EC')}) (+20 pts)`);
+    factores.push(`Cuantía elevada: USD ${monto.toLocaleString('es-EC')} (+20 pts)`);
   } else if (monto >= 10000) {
     puntaje += 10;
-    factores.push(`Cuantía reportable UAFE ($${monto.toLocaleString('es-EC')}) (+10 pts)`);
+    factores.push(`Cuantía umbral UAFE: USD ${monto.toLocaleString('es-EC')} (+10 pts)`);
   } else {
-    factores.push(`Cuantía ordinaria ($${monto.toLocaleString('es-EC')}) (+0 pts)`);
+    factores.push(`Cuantía ordinaria: USD ${monto.toLocaleString('es-EC')} (+0 pts)`);
   }
 
-  if (paisRiesgo) {
-    puntaje += 25;
-    factores.push('Jurisdicción o nacionalidad de riesgo GAFI (+25 pts)');
-  }
-
-  if (/COMPRAVENTA|FIDEICOMISO|CONSTITUCION|PODER ESPECIAL|DONACION/i.test(tipoActo)) {
+  if (/COMPRAVENTA|FIDEICOMISO|CONSTITUCION|PODER|DONACION/i.test(tipoActo)) {
     puntaje += 5;
-    factores.push(`Tipología de acto notarial: ${tipoActo} (+5 pts)`);
+    factores.push(`Acto notarial evaluado: ${tipoActo} (+5 pts)`);
   }
 
   let nivel = 'BAJO';
   let color = '#047857';
   let bg = '#ECFDF5';
-  let recomendacion = 'Debida Diligencia Simplificada / Estándar aprobada. Proceder con el trámite notarial y archivar respaldo.';
+  let recomendacion = 'Debida Diligencia Estándar aprobada. Sin alertas de riesgo.';
 
   if (puntaje >= 60) {
     nivel = 'ALTO';
     color = '#B91C1C';
     bg = '#FEF2F2';
-    recomendacion = 'REQUIERE DEBIDA DILIGENCIA AMPLIADA OBLIGATORIA. Escalar inmediatamente al Oficial de Cumplimiento y evaluar Reporte ROS ante la UAFE.';
+    recomendacion = 'REQUIERE DEBIDA DILIGENCIA AMPLIADA. Escalar al Oficial de Cumplimiento y evaluar ROS.';
   } else if (puntaje >= 30) {
     nivel = 'MEDIO';
     color = '#B45309';
     bg = '#FFFBEB';
-    recomendacion = 'Aplicar Debida Diligencia Reforzada: solicitar respaldo documental adicional de licitud de fondos y aprobación del Oficial de Cumplimiento.';
+    recomendacion = 'Aplicar Debida Diligencia Reforzada y respaldar origen lícito de fondos.';
   }
 
   return { puntaje, nivel, color, bg, factores, recomendacion };
 }
 
-app.post('/api/generar-pdf-dd', async (req, res) => {
-  const {
-    nombre = '',
-    cedula = '',
-    anio = '',
-    mes = '',
-    tipoActo = 'Acto Notarial',
-    cuantia = 0,
-    esPep = false,
-    paisRiesgo = false,
-    resultados = {}
-  } = req.body || {};
-
-  const evPdf = buildEvidencePath('INFORME_DEBIDA_DILIGENCIA', nombre, cedula, anio, mes, 'pdf');
-  const riesgo = calcularMatrizRiesgo({ resultados, esPep, cuantia, paisRiesgo, tipoActo });
+async function generarPdfConsolidado(payload, resultados) {
+  const { nombre = '', cedula = '', tramite = '', libro = '', tipoActo = 'Acto Notarial', cuantia = 0, esPep = false } = payload;
+  const evPdf = buildEvidenceMeta('0_EXPEDIENTE_DD', payload, 'pdf');
+  const riesgo = calcularMatrizRiesgo({ resultados, esPep, cuantia, tipoActo });
   const listaFuentes = Object.entries(resultados || {});
 
-  let browser;
+  const browser = await launchBrowser();
   try {
-    browser = await launchBrowser();
     const page = await browser.newPage();
-
     const capturasHtml = listaFuentes
       .filter(([, data]) => data && data.imagenBase64)
       .map(([key, data], idx) => `
         <div class="page-break">
           <div class="anexo-header">
-            <strong>ANEXO ${idx + 1}: EVIDENCIA DE VERIFICACIÓN EN ${escapeHtml(data.fuente || key)}</strong>
-            <span>Fecha/Hora: ${escapeHtml(data.fechaConsulta || evPdf.fechaHora)}</span>
+            <strong>EVIDENCIA ${idx + 1}: CAPTURA ORIGINAL — ${escapeHtml(data.fuente || key)}</strong>
+            <span>Consultado: ${escapeHtml(data.fechaConsulta || evPdf.fechaHora)}</span>
           </div>
-          <p class="anexo-resumen"><strong>Resultado:</strong> ${escapeHtml(data.resumen || 'Verificado')}</p>
           <div class="img-box">
             <img src="data:image/png;base64,${data.imagenBase64}" />
           </div>
@@ -916,69 +764,61 @@ app.post('/api/generar-pdf-dd', async (req, res) => {
     <head>
       <meta charset="utf-8">
       <style>
-        @page { size: A4; margin: 14mm; }
-        body { font-family: Arial, Helvetica, sans-serif; color: #111827; margin: 0; font-size: 12px; }
-        .top-bar { background: #0F4C81; color: #FFF; padding: 14px 18px; border-radius: 6px; margin-bottom: 16px; }
-        .top-bar h1 { margin: 0; font-size: 17px; }
-        .top-bar p { margin: 4px 0 0; font-size: 11.5px; opacity: 0.9; }
-        .section-title { font-size: 13.5px; font-weight: 700; color: #0F4C81; border-bottom: 2px solid #0F4C81; padding-bottom: 4px; margin: 16px 0 10px; text-transform: uppercase; }
-        .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; background: #F8FAFC; border: 1px solid #CBD5E1; padding: 12px; border-radius: 6px; }
-        .risk-card { background: ${riesgo.bg}; border: 2px solid ${riesgo.color}; border-radius: 8px; padding: 14px; margin-top: 10px; }
-        .risk-badge { font-size: 16px; font-weight: 700; color: ${riesgo.color}; margin-bottom: 6px; }
-        table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 11.5px; }
-        th, td { border: 1px solid #CBD5E1; padding: 7px 9px; text-align: left; }
-        th { background: #E2E8F0; color: #0F172A; }
+        @page { size: A4; margin: 12mm; }
+        body { font-family: Arial, Helvetica, sans-serif; color: #111827; margin: 0; font-size: 11.5px; }
+        .top-bar { background: #0F4C81; color: #FFF; padding: 14px 18px; border-radius: 6px; margin-bottom: 14px; }
+        .top-bar h1 { margin: 0; font-size: 16px; }
+        .top-bar p { margin: 4px 0 0; font-size: 11px; opacity: 0.9; }
+        .section-title { font-size: 12.5px; font-weight: 700; color: #0F4C81; border-bottom: 2px solid #0F4C81; padding-bottom: 3px; margin: 14px 0 8px; text-transform: uppercase; }
+        .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; background: #F8FAFC; border: 1px solid #CBD5E1; padding: 10px; border-radius: 6px; }
+        .risk-card { background: ${riesgo.bg}; border: 2px solid ${riesgo.color}; border-radius: 6px; padding: 12px; margin-top: 8px; }
+        .risk-badge { font-size: 15px; font-weight: 700; color: ${riesgo.color}; margin-bottom: 5px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 11px; }
+        th, td { border: 1px solid #CBD5E1; padding: 6px 8px; text-align: left; }
+        th { background: #E2E8F0; }
         .ok-txt { color: #047857; font-weight: 700; }
         .alert-txt { color: #B91C1C; font-weight: 700; }
-        .page-break { page-break-before: always; padding-top: 6px; }
-        .anexo-header { background: #0F4C81; color: #FFF; padding: 8px 12px; border-radius: 4px; display: flex; justify-content: space-between; font-size: 11.5px; }
-        .anexo-resumen { margin: 8px 0; font-size: 11.5px; color: #334155; }
-        .img-box { border: 1px solid #94A3B8; padding: 4px; background: #FFF; text-align: center; }
-        .img-box img { max-width: 100%; max-height: 225mm; object-fit: contain; }
-        .firmas { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 38px; text-align: center; }
-        .linea-firma { border-top: 1px solid #334155; padding-top: 6px; font-size: 11px; }
+        .page-break { page-break-before: always; }
+        .anexo-header { background: #0F4C81; color: #FFF; padding: 7px 10px; border-radius: 4px; display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 6px; }
+        .img-box { border: 1px solid #94A3B8; padding: 2px; background: #FFF; text-align: center; }
+        .img-box img { max-width: 100%; max-height: 242mm; object-fit: contain; }
+        .firmas { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 32px; text-align: center; }
+        .linea-firma { border-top: 1px solid #334155; padding-top: 5px; font-size: 10.5px; }
       </style>
     </head>
     <body>
       <div class="top-bar">
         <h1>EXPEDIENTE DE DEBIDA DILIGENCIA Y EVALUACIÓN DE RIESGO PLA/FT</h1>
-        <p>Notaría Octogésima Primera (81) del Cantón Guayaquil — Fecha de Emisión: ${escapeHtml(evPdf.fechaHora)}</p>
+        <p>Notaría Octogésima Primera (81) del Cantón Guayaquil — Fecha: ${escapeHtml(evPdf.fechaHora)}</p>
       </div>
 
-      <div class="section-title">1. Identificación del Compareciente y Operación</div>
+      <div class="section-title">1. Datos del Trámite y Compareciente</div>
       <div class="info-grid">
-        <div><strong>Nombres / Razón Social:</strong> ${escapeHtml(nombre)}</div>
-        <div><strong>Cédula / RUC / Pasaporte:</strong> ${escapeHtml(cedula || 'No registrado')}</div>
-        <div><strong>Acto / Contrato Notarial:</strong> ${escapeHtml(tipoActo)}</div>
-        <div><strong>Cuantía Declarada:</strong> $${Number(cuantia || 0).toLocaleString('es-EC')}</div>
-        <div><strong>Condición PEP:</strong> ${esPep ? 'SÍ (Persona Expuesta Políticamente)' : 'NO'}</div>
-        <div><strong>Período de Archivo:</strong> ${escapeHtml(evPdf.folderPeriodo)}</div>
+        <div><strong>Compareciente:</strong> ${escapeHtml(nombre)}</div>
+        <div><strong>Identificación:</strong> ${escapeHtml(cedula || 'No registrada')}</div>
+        <div><strong>N° Trámite / Libro:</strong> ${escapeHtml(tramite || 'N/A')} (${escapeHtml(libro || 'General')})</div>
+        <div><strong>Acto Notarial:</strong> ${escapeHtml(tipoActo)}</div>
+        <div><strong>Cuantía:</strong> USD ${Number(cuantia || 0).toLocaleString('es-EC')}</div>
+        <div><strong>PEP:</strong> ${esPep ? 'SÍ' : 'NO'}</div>
       </div>
 
-      <div class="section-title">2. Matriz de Medición de Riesgo PLA/FT</div>
+      <div class="section-title">2. Evaluación de Riesgo PLA/FT</div>
       <div class="risk-card">
-        <div class="risk-badge">NIVEL DE RIESGO DETERMINADO: RIESGO ${riesgo.nivel} (Puntaje: ${riesgo.puntaje} / 100)</div>
-        <p style="margin:6px 0;"><strong>Dictamen de Cumplimiento:</strong> ${escapeHtml(riesgo.recomendacion)}</p>
-        <ul style="margin:6px 0 0 18px;padding:0;">
+        <div class="risk-badge">NIVEL DE RIESGO: ${riesgo.nivel} (${riesgo.puntaje} / 100 pts)</div>
+        <p style="margin:4px 0;"><strong>Dictamen:</strong> ${escapeHtml(riesgo.recomendacion)}</p>
+        <ul style="margin:4px 0 0 16px;padding:0;">
           ${riesgo.factores.map((f) => `<li>${escapeHtml(f)}</li>`).join('')}
         </ul>
       </div>
 
-      <div class="section-title">3. Resumen Consolidado de Verificación en Fuentes Oficiales</div>
+      <div class="section-title">3. Resumen de Verificación en Portales Oficiales</div>
       <table>
-        <thead>
-          <tr>
-            <th>Fuente Oficial Consultada</th>
-            <th>Estado</th>
-            <th>Detalle / Hallazgo</th>
-            <th>Fecha / Hora</th>
-          </tr>
-        </thead>
+        <thead><tr><th>Fuente Oficial</th><th>Resultado</th><th>Detalle</th><th>Fecha/Hora</th></tr></thead>
         <tbody>
           ${listaFuentes.map(([key, data]) => `
             <tr>
               <td><strong>${escapeHtml(data?.fuente || key)}</strong></td>
-              <td class="${data?.coincidencia ? 'alert-txt' : 'ok-txt'}">${data?.coincidencia ? 'CON COINCIDENCIA' : 'NO ENCONTRADO / LIMPIO'}</td>
+              <td class="${data?.coincidencia ? 'alert-txt' : 'ok-txt'}">${data?.coincidencia ? 'CON COINCIDENCIA' : 'SIN RESULTADOS'}</td>
               <td>${escapeHtml(data?.resumen || data?.error || 'Verificado')}</td>
               <td>${escapeHtml(data?.fechaConsulta || evPdf.fechaHora)}</td>
             </tr>
@@ -998,60 +838,70 @@ app.post('/api/generar-pdf-dd', async (req, res) => {
     await page.setContent(htmlPdf, { waitUntil: 'networkidle' });
     const pdfBuffer = await page.pdf({ format: 'A4', printBackground: true });
     fs.writeFileSync(evPdf.fullPath, pdfBuffer);
+    const driveInfo = await uploadOrderedToDrive(pdfBuffer, evPdf.fileName, 'application/pdf', evPdf);
 
-    const driveInfo = await uploadFileToDrive(pdfBuffer, evPdf.fileName, 'application/pdf', evPdf.folderPeriodo, evPdf.folderPersona);
-
-    res.json({
+    return {
       ok: true,
       fileName: evPdf.fileName,
       pdfBase64: pdfBuffer.toString('base64'),
       rutaArchivo: driveInfo ? driveInfo.webViewLink : evPdf.relPath,
       riesgo
-    });
-  } catch (err) {
-    res.status(500).json({ ok: false, error: err.message || 'Error generando PDF de Debida Diligencia' });
+    };
   } finally {
-    if (browser) await browser.close();
+    await browser.close();
+  }
+}
+
+app.post('/api/generar-pdf-dd', async (req, res) => {
+  try {
+    const payload = req.body || {};
+    const pdfData = await generarPdfConsolidado(payload, payload.resultados || {});
+    res.json(pdfData);
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
   }
 });
 
 // =========================================================================
-// 7. CONSULTAR TODAS LAS FUENTES + GENERAR PDF AUTOMÁTICO POR PERSONA
+// 6. CONSULTA PARALELA RÁPIDA (TODAS LAS FUENTES A LA VEZ + PDF AUTOMÁTICO)
 // =========================================================================
 app.post('/api/consultar/todas', async (req, res) => {
   const payload = req.body || {};
-  const fuentes = ['ofac', 'interpol', 'uafe', 'fiscalia', 'sentenciados'];
+  const tareas = [
+    ['OFAC', consultarOfacReal(payload)],
+    ['INTERPOL', consultarInterpolReal(payload)],
+    ['UAFE', consultarUafeOnuReal(payload)],
+    ['FISCALIA', consultarFiscaliaReal(payload)],
+    ['SENTENCIADOS', consultarFuncionJudicialReal(payload)]
+  ];
+
+  const settled = await Promise.allSettled(tareas.map(([, p]) => p));
   const resultados = {};
 
-  for (const f of fuentes) {
-    try {
-      const resp = await axios.post(`http://127.0.0.1:${PORT}/api/consultar/${f}`, payload, { timeout: 120000 });
-      resultados[f.toUpperCase()] = resp.data;
-    } catch (err) {
-      resultados[f.toUpperCase()] = {
+  settled.forEach((item, idx) => {
+    const key = tareas[idx][0];
+    if (item.status === 'fulfilled') {
+      resultados[key] = item.value;
+    } else {
+      resultados[key] = {
         ok: false,
-        fuente: f.toUpperCase(),
+        fuente: key,
         coincidencia: false,
-        error: err.response?.data?.error || err.message || 'Error en consulta'
+        error: item.reason?.message || 'Tiempo agotado en portal externo'
       };
     }
-  }
+  });
 
-  // Generar automáticamente el PDF consolidado con capturas y medición de riesgo
   let pdfConsolidado = null;
   try {
-    const pdfResp = await axios.post(`http://127.0.0.1:${PORT}/api/generar-pdf-dd`, {
-      ...payload,
-      resultados
-    }, { timeout: 120000 });
-    pdfConsolidado = pdfResp.data;
-  } catch (pdfErr) {
-    console.error('Error generando PDF automático:', pdfErr.message);
+    pdfConsolidado = await generarPdfConsolidado(payload, resultados);
+  } catch (e) {
+    console.error('Error PDF consolidado:', e.message);
   }
 
   res.json({ ok: true, resultados, pdfConsolidado });
 });
 
 app.listen(PORT, () => {
-  console.log(`SERVIDOR DEBIDA DILIGENCIA PLA/FT - NOTARÍA 81 DE GUAYAQUIL | Puerto: ${PORT} | Drive: ${ROOT_FOLDER_ID}`);
+  console.log(`SERVIDOR PLA/FT NOTARÍA 81 ACTIVO | Puerto: ${PORT} | Drive: ${ROOT_FOLDER_ID}`);
 });
