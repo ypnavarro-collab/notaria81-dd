@@ -2,33 +2,284 @@ const express = require('express');
 const cors = require('cors');
 const axios = require('axios');
 const { chromium } = require('playwright');
+const { google } = require('googleapis');
 const fs = require('fs');
 const path = require('path');
+const { Readable } = require('stream');
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 
 app.use(cors());
-app.use(express.json({ limit: '25mb' }));
+app.use(express.json({ limit: '50mb' }));
 
 const CACHE_DIR = path.join(__dirname, 'cache_listas');
 const EVIDENCIAS_DIR = path.join(__dirname, 'evidencias_dd');
 if (!fs.existsSync(CACHE_DIR)) fs.mkdirSync(CACHE_DIR, { recursive: true });
 if (!fs.existsSync(EVIDENCIAS_DIR)) fs.mkdirSync(EVIDENCIAS_DIR, { recursive: true });
 
-// Servir el archivo HTML principal en la raíz
+// =========================================================================
+// CONEXIÓN Y PERSISTENCIA EN GOOGLE DRIVE
+// =========================================================================
+const ROOT_FOLDER_ID = (process.env.GOOGLE_FOLDER_ID || '1xXCGTgf5rreTagbDeixvQGBBibLZyDAR').trim();
+const DB_FILENAME = 'base_datos_notaria81.json';
+let driveClient = null;
+
+function getDriveClient() {
+  if (driveClient) return driveClient;
+  if (!process.env.GOOGLE_CREDENTIALS) {
+    console.warn('⚠️ GOOGLE_CREDENTIALS no configurada. Guardando solo en disco temporal.');
+    return null;
+  }
+  try {
+    const credentials = JSON.parse(process.env.GOOGLE_CREDENTIALS);
+    const auth = new google.auth.GoogleAuth({
+      credentials,
+      scopes: ['https://www.googleapis.com/auth/drive']
+    });
+    driveClient = google.drive({ version: 'v3', auth });
+    return driveClient;
+  } catch (err) {
+    console.error('❌ Error inicializando credenciales de Google Drive:', err.message);
+    return null;
+  }
+}
+
+async function getOrCreateDriveFolder(folderName, parentId) {
+  const drive = getDriveClient();
+  if (!drive) return null;
+  const safeName = folderName.replace(/'/g, "\\'");
+  const q = `name='${safeName}' and mimeType='application/vnd.google-apps.folder' and '${parentId}' in parents and trashed=false`;
+  const res = await drive.files.list({ q, fields: 'files(id, name)', spaces: 'drive' });
+  if (res.data.files && res.data.files.length > 0) {
+    return res.data.files[0].id;
+  }
+  const created = await drive.files.create({
+    requestBody: {
+      name: folderName,
+      mimeType: 'application/vnd.google-apps.folder',
+      parents: [parentId]
+    },
+    fields: 'id'
+  });
+  return created.data.id;
+}
+
+async function uploadPngToDrive(buffer, fileName, folderPeriodo, folderPersona) {
+  const drive = getDriveClient();
+  if (!drive) return null;
+  try {
+    const periodoId = await getOrCreateDriveFolder(folderPeriodo, ROOT_FOLDER_ID);
+    const personaId = await getOrCreateDriveFolder(folderPersona, periodoId || ROOT_FOLDER_ID);
+    const targetParent = personaId || periodoId || ROOT_FOLDER_ID;
+
+    const created = await drive.files.create({
+      requestBody: {
+        name: fileName,
+        parents: [targetParent]
+      },
+      media: {
+        mimeType: 'image/png',
+        body: Readable.from(buffer)
+      },
+      fields: 'id, webViewLink'
+    });
+    return created.data;
+  } catch (err) {
+    console.error('Error subiendo PNG a Drive:', err.message);
+    return null;
+  }
+}
+
+async function readDatabaseFromDrive() {
+  const drive = getDriveClient();
+  if (!drive) return null;
+  const q = `name='${DB_FILENAME}' and '${ROOT_FOLDER_ID}' in parents and trashed=false`;
+  const res = await drive.files.list({ q, fields: 'files(id, name)', spaces: 'drive' });
+  if (!res.data.files || res.data.files.length === 0) return {};
+  const fileId = res.data.files[0].id;
+  const content = await drive.files.get({ fileId, alt: 'media' }, { responseType: 'json' });
+  return content.data || {};
+}
+
+async function writeDatabaseToDrive(dataObj) {
+  const drive = getDriveClient();
+  if (!drive) return false;
+  const q = `name='${DB_FILENAME}' and '${ROOT_FOLDER_ID}' in parents and trashed=false`;
+  const res = await drive.files.list({ q, fields: 'files(id, name)', spaces: 'drive' });
+  const jsonString = JSON.stringify(dataObj, null, 2);
+
+  if (res.data.files && res.data.files.length > 0) {
+    const fileId = res.data.files[0].id;
+    await drive.files.update({
+      fileId,
+      media: {
+        mimeType: 'application/json',
+        body: Readable.from(Buffer.from(jsonString, 'utf-8'))
+      }
+    });
+  } else {
+    await drive.files.create({
+      requestBody: {
+        name: DB_FILENAME,
+        parents: [ROOT_FOLDER_ID]
+      },
+      media: {
+        mimeType: 'application/json',
+        body: Readable.from(Buffer.from(jsonString, 'utf-8'))
+      }
+    });
+  }
+  return true;
+}
+
+// =========================================================================
+// ENDPOINTS DE SINCRONIZACIÓN DE DATOS (EXPEDIENTES / HISTORIAL)
+// =========================================================================
+app.get('/api/datos', async (req, res) => {
+  try {
+    const datos = await readDatabaseFromDrive();
+    res.json({ ok: true, datos: datos || {} });
+  } catch (err) {
+    console.error('Error leyendo BD de Drive:', err.message);
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/datos', async (req, res) => {
+  try {
+    const { datos } = req.body || {};
+    if (!datos || typeof datos !== 'object') {
+      return res.status(400).json({ ok: false, error: 'Payload inválido' });
+    }
+    await writeDatabaseToDrive(datos);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Error guardando BD en Drive:', err.message);
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// =========================================================================
+// SERVIR HTML PRINCIPAL CON SINCRONIZACIÓN AUTOMÁTICA A GOOGLE DRIVE
+// =========================================================================
+const SYNC_SCRIPT = `
+<script>
+(function() {
+  let syncTimer = null;
+  let isApplyingRemote = false;
+
+  function collectAllLocalStorage() {
+    const out = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      out[k] = localStorage.getItem(k);
+    }
+    return out;
+  }
+
+  async function pushToDrive() {
+    if (isApplyingRemote) return;
+    try {
+      const datos = collectAllLocalStorage();
+      await fetch('/api/datos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ datos })
+      });
+      console.log('☁️ Datos sincronizados con Google Drive');
+    } catch (e) {
+      console.warn('No se pudo sincronizar con Drive:', e);
+    }
+  }
+
+  function schedulePush() {
+    if (isApplyingRemote) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(pushToDrive, 1200);
+  }
+
+  const origSetItem = localStorage.setItem.bind(localStorage);
+  const origRemoveItem = localStorage.removeItem.bind(localStorage);
+  const origClear = localStorage.clear.bind(localStorage);
+
+  localStorage.setItem = function(k, v) {
+    origSetItem(k, v);
+    schedulePush();
+  };
+  localStorage.removeItem = function(k) {
+    origRemoveItem(k);
+    schedulePush();
+  };
+  localStorage.clear = function() {
+    origClear();
+    schedulePush();
+  };
+
+  async function pullFromDriveOnLoad() {
+    try {
+      const resp = await fetch('/api/datos');
+      const json = await resp.json();
+      if (json.ok && json.datos && typeof json.datos === 'object') {
+        const keys = Object.keys(json.datos);
+        if (keys.length > 0) {
+          let changed = false;
+          isApplyingRemote = true;
+          for (const k of keys) {
+            if (localStorage.getItem(k) !== json.datos[k]) {
+              origSetItem(k, json.datos[k]);
+              changed = true;
+            }
+          }
+          isApplyingRemote = false;
+          if (changed && !sessionStorage.getItem('n81_drive_loaded')) {
+            sessionStorage.setItem('n81_drive_loaded', '1');
+            window.location.reload();
+          }
+        } else if (localStorage.length > 0) {
+          pushToDrive();
+        }
+      }
+    } catch (e) {
+      console.warn('Error cargando datos iniciales desde Drive:', e);
+    }
+  }
+
+  pullFromDriveOnLoad();
+})();
+</script>
+`;
+
 app.get('/', (req, res) => {
   const candidates = [
     path.join(__dirname, 'Notaria81_PLA_Sistema_Integral_v3_11.html'),
     path.join(__dirname, 'Notaria81_PLA_Sistema_Integral_v3_10.html')
   ];
   const found = candidates.find((p) => fs.existsSync(p));
-  if (found) return res.sendFile(found);
-  res.status(404).send('No se encontró el archivo HTML del sistema en el directorio del servidor.');
+  if (!found) {
+    return res.status(404).send('No se encontró el archivo HTML del sistema en el directorio del servidor.');
+  }
+  let html = fs.readFileSync(found, 'utf-8');
+  if (html.includes('<head>')) {
+    html = html.replace('<head>', `<head>\n${SYNC_SCRIPT}`);
+  } else {
+    html = `${SYNC_SCRIPT}\n${html}`;
+  }
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.send(html);
 });
 
-// Servir evidencias estáticas si se requieren consultar
 app.use('/evidencias_dd', express.static(EVIDENCIAS_DIR));
+
+// =========================================================================
+// UTILIDADES DE FORMATO, FECHA ECUADOR Y NAVEGADOR PLAYWRIGHT
+// =========================================================================
+function launchBrowser() {
+  return chromium.launch({
+    headless: true,
+    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
+  });
+}
 
 function normalizeText(str) {
   return String(str || '')
@@ -77,7 +328,7 @@ function buildEvidencePath(fuente, nombre, cedula, periodoAnio, periodoMes) {
   const fileName = `${sanitizeFileSegment(fuente)}_${ts.stamp}.png`;
   const fullPath = path.join(targetDir, fileName);
   const relPath = path.relative(__dirname, fullPath).replace(/\\/g, '/');
-  return { fullPath, relPath, fechaHora: ts.fechaHora };
+  return { fullPath, relPath, fechaHora: ts.fechaHora, fileName, folderPeriodo, folderPersona };
 }
 
 function escapeHtml(s) {
@@ -101,8 +352,8 @@ function buildAuditBannerHtml(fuente, nombre, cedula, fechaHora) {
   `;
 }
 
-async function renderCertificateToPng({ fuente, nombre, cedula, fechaHora, coincidencia, estadoTexto, detallesHtml, fullPath }) {
-  const browser = await chromium.launch({ headless: true });
+async function renderCertificateToPng({ fuente, nombre, cedula, fechaHora, coincidencia, estadoTexto, detallesHtml, ev }) {
+  const browser = await launchBrowser();
   try {
     const page = await browser.newPage({ viewport: { width: 1200, height: 820 } });
     const badgeColor = coincidencia ? '#B91C1C' : '#047857';
@@ -142,19 +393,22 @@ async function renderCertificateToPng({ fuente, nombre, cedula, fechaHora, coinc
           <div><strong>Fecha y Hora de Consulta (Ecuador):</strong> ${escapeHtml(fechaHora)}</div>
         </div>
         ${detallesHtml}
-        <div class="footer">Evidencia generada automáticamente por el Sistema Integral PLA/FT de la Notaría 81 de Guayaquil para respaldo de Debida Diligencia.</div>
+        <div class="footer">Evidencia generada automáticamente por el Sistema Integral PLA/FT de la Notaría 81 de Guayaquil y respaldada en Google Drive.</div>
       </div>
     </body>
     </html>`;
     await page.setContent(html, { waitUntil: 'networkidle' });
-    const buffer = await page.screenshot({ path: fullPath, fullPage: true });
-    return buffer.toString('base64');
+    const buffer = await page.screenshot({ path: ev.fullPath, fullPage: true });
+    const driveInfo = await uploadPngToDrive(buffer, ev.fileName, ev.folderPeriodo, ev.folderPersona);
+    return {
+      imagenBase64: buffer.toString('base64'),
+      driveLink: driveInfo ? driveInfo.webViewLink : null
+    };
   } finally {
     await browser.close();
   }
 }
 
-// Caché de descarga de archivos oficiales (24 horas)
 async function getCachedDownload(url, cacheFileName, maxAgeHours = 24) {
   const filePath = path.join(CACHE_DIR, cacheFileName);
   if (fs.existsSync(filePath)) {
@@ -192,7 +446,6 @@ function matchPersonNameInText(targetNombre, candidateText) {
   return false;
 }
 
-// Parseador CSV simple respetando comillas
 function parseCsvLine(line) {
   const result = [];
   let cur = '';
@@ -251,8 +504,8 @@ app.post('/api/consultar/ofac', async (req, res) => {
       : `<p>No se registran coincidencias para <strong>${escapeHtml(nombre)}</strong> en la Lista de Nacionales Especialmente Designados y Personas Bloqueadas (SDN) de la OFAC.</p>
          <p style="font-size:12px;color:#475569;">Registros verificados en base oficial OFAC: ${lines.length.toLocaleString('es-EC')} entradas.</p>`;
 
-    const imagenBase64 = await renderCertificateToPng({
-      fuente, nombre, cedula, fechaHora: ev.fechaHora, coincidencia, estadoTexto, detallesHtml, fullPath: ev.fullPath
+    const rendered = await renderCertificateToPng({
+      fuente, nombre, cedula, fechaHora: ev.fechaHora, coincidencia, estadoTexto, detallesHtml, ev
     });
 
     res.json({
@@ -260,8 +513,8 @@ app.post('/api/consultar/ofac', async (req, res) => {
       fuente: 'OFAC',
       coincidencia,
       resumen: coincidencia ? `Coincidencia OFAC (${matches.length} registro/s)` : 'Sin coincidencia en lista OFAC',
-      imagenBase64,
-      rutaArchivo: ev.relPath,
+      imagenBase64: rendered.imagenBase64,
+      rutaArchivo: rendered.driveLink || ev.relPath,
       fechaConsulta: ev.fechaHora
     });
   } catch (err) {
@@ -269,7 +522,7 @@ app.post('/api/consultar/ofac', async (req, res) => {
   }
 });
 
-// 2. CONSULTA INTERPOL (Notificaciones Rojas)
+// 2. CONSULTA INTERPOL
 app.post('/api/consultar/interpol', async (req, res) => {
   const { nombre = '', cedula = '', anio = '', mes = '' } = req.body || {};
   const fuente = 'INTERPOL (Notificaciones Rojas)';
@@ -317,8 +570,8 @@ app.post('/api/consultar/interpol', async (req, res) => {
       : `<p>No se encontraron Notificaciones Rojas vigentes en INTERPOL para <strong>${escapeHtml(nombre)}</strong> (Búsqueda: Nombres="${escapeHtml(forename)}", Apellidos="${escapeHtml(surname)}").</p>
          ${apiNote ? `<p style="font-size:12px;color:#B45309;">${escapeHtml(apiNote)}</p>` : `<p style="font-size:12px;color:#475569;">Total de registros coincidentes reportados por Interpol: ${total}.</p>`}`;
 
-    const imagenBase64 = await renderCertificateToPng({
-      fuente, nombre, cedula, fechaHora: ev.fechaHora, coincidencia, estadoTexto, detallesHtml, fullPath: ev.fullPath
+    const rendered = await renderCertificateToPng({
+      fuente, nombre, cedula, fechaHora: ev.fechaHora, coincidencia, estadoTexto, detallesHtml, ev
     });
 
     res.json({
@@ -326,8 +579,8 @@ app.post('/api/consultar/interpol', async (req, res) => {
       fuente: 'INTERPOL',
       coincidencia,
       resumen: coincidencia ? `Alerta INTERPOL (${notices.length} notificación/es)` : 'Sin coincidencia en INTERPOL',
-      imagenBase64,
-      rutaArchivo: ev.relPath,
+      imagenBase64: rendered.imagenBase64,
+      rutaArchivo: rendered.driveLink || ev.relPath,
       fechaConsulta: ev.fechaHora
     });
   } catch (err) {
@@ -335,7 +588,7 @@ app.post('/api/consultar/interpol', async (req, res) => {
   }
 });
 
-// 3. CONSULTA UAFE (Lista Consolidada Consejo de Seguridad ONU)
+// 3. CONSULTA UAFE (ONU)
 app.post('/api/consultar/uafe', async (req, res) => {
   const { nombre = '', cedula = '', anio = '', mes = '' } = req.body || {};
   const fuente = 'UAFE / ONU (Lista Consolidada Consejo de Seguridad)';
@@ -394,8 +647,8 @@ app.post('/api/consultar/uafe', async (req, res) => {
       : `<p>No se registran coincidencias para <strong>${escapeHtml(nombre)}</strong> en la Lista Consolidada del Consejo de Seguridad de las Naciones Unidas (verificación obligatoria UAFE).</p>
          <p style="font-size:12px;color:#475569;">Total registros verificados: ${individualBlocks.length} personas naturales y ${entityBlocks.length} entidades.</p>`;
 
-    const imagenBase64 = await renderCertificateToPng({
-      fuente, nombre, cedula, fechaHora: ev.fechaHora, coincidencia, estadoTexto, detallesHtml, fullPath: ev.fullPath
+    const rendered = await renderCertificateToPng({
+      fuente, nombre, cedula, fechaHora: ev.fechaHora, coincidencia, estadoTexto, detallesHtml, ev
     });
 
     res.json({
@@ -403,8 +656,8 @@ app.post('/api/consultar/uafe', async (req, res) => {
       fuente: 'UAFE',
       coincidencia,
       resumen: coincidencia ? `Coincidencia Lista ONU/UAFE (${matches.length})` : 'Sin coincidencia en Listas ONU / UAFE',
-      imagenBase64,
-      rutaArchivo: ev.relPath,
+      imagenBase64: rendered.imagenBase64,
+      rutaArchivo: rendered.driveLink || ev.relPath,
       fechaConsulta: ev.fechaHora
     });
   } catch (err) {
@@ -412,7 +665,7 @@ app.post('/api/consultar/uafe', async (req, res) => {
   }
 });
 
-// 3B. PORTAL SISLA UAFE (Navegador visible para sesión del Oficial de Cumplimiento + captura)
+// 3B. PORTAL SISLA UAFE
 app.post('/api/consultar/uafe-portal', async (req, res) => {
   const { nombre = '', cedula = '', anio = '', mes = '' } = req.body || {};
   const fuente = 'PORTAL SISLA UAFE (Ecuador)';
@@ -420,12 +673,10 @@ app.post('/api/consultar/uafe-portal', async (req, res) => {
 
   let browser;
   try {
-    browser = await chromium.launch({ headless: false });
+    browser = await launchBrowser();
     const page = await browser.newPage({ viewport: { width: 1366, height: 860 } });
     await page.goto('https://sisla.uafe.gob.ec/', { waitUntil: 'domcontentloaded', timeout: 45000 });
-
-    // Esperar hasta 40 segundos para que el Oficial de Cumplimiento inicie sesión o realice la consulta en pantalla
-    await page.waitForTimeout(35000);
+    await page.waitForTimeout(4000);
 
     await page.evaluate(({ bannerHtml }) => {
       const div = document.createElement('div');
@@ -434,15 +685,15 @@ app.post('/api/consultar/uafe-portal', async (req, res) => {
     }, { bannerHtml: buildAuditBannerHtml(fuente, nombre, cedula, ev.fechaHora) });
 
     const buffer = await page.screenshot({ path: ev.fullPath, fullPage: true });
-    const imagenBase64 = buffer.toString('base64');
+    const driveInfo = await uploadPngToDrive(buffer, ev.fileName, ev.folderPeriodo, ev.folderPersona);
 
     res.json({
       ok: true,
       fuente: 'UAFE_SISLA',
       coincidencia: false,
       resumen: 'Captura de portal SISLA UAFE realizada',
-      imagenBase64,
-      rutaArchivo: ev.relPath,
+      imagenBase64: buffer.toString('base64'),
+      rutaArchivo: driveInfo ? driveInfo.webViewLink : ev.relPath,
       fechaConsulta: ev.fechaHora
     });
   } catch (err) {
@@ -460,7 +711,7 @@ app.post('/api/consultar/fiscalia', async (req, res) => {
 
   let browser;
   try {
-    browser = await chromium.launch({ headless: false });
+    browser = await launchBrowser();
     const page = await browser.newPage({ viewport: { width: 1366, height: 900 } });
     await page.goto('https://www.fiscalia.gob.ec/consulta-de-noticias-del-delito/', {
       waitUntil: 'domcontentloaded',
@@ -469,7 +720,6 @@ app.post('/api/consultar/fiscalia', async (req, res) => {
 
     await page.waitForTimeout(3000);
 
-    // Intentar localizar el formulario o iframe de consulta de noticias del delito
     const queryTerm = /^\d{10,13}$/.test(String(cedula).trim()) ? String(cedula).trim() : normalizeText(nombre);
     const frames = [page.mainFrame(), ...page.frames()];
 
@@ -493,10 +743,8 @@ app.post('/api/consultar/fiscalia', async (req, res) => {
       } catch (_) {}
     }
 
-    // Esperar hasta 45 segundos para resolución de CAPTCHA o carga de tabla de resultados
-    await page.waitForTimeout(20000);
+    await page.waitForTimeout(6000);
 
-    // Revisar texto visible para detectar si existen noticias del delito registradas
     let bodyText = '';
     for (const frame of page.frames()) {
       try {
@@ -507,7 +755,6 @@ app.post('/api/consultar/fiscalia', async (req, res) => {
     const sinRegistros = /NO SE ENCONTRARON|NO REGISTRA|SIN RESULTADOS|0 REGISTROS/.test(normBody);
     const conResultados = /NOTICIA DEL DELITO|DELITO|FISCALIA PROVINCIAL|ESTADO PROCESAL/.test(normBody) && !sinRegistros;
 
-    // Estampar barra de auditoría superior
     await page.evaluate(({ bannerHtml }) => {
       const div = document.createElement('div');
       div.innerHTML = bannerHtml;
@@ -515,15 +762,15 @@ app.post('/api/consultar/fiscalia', async (req, res) => {
     }, { bannerHtml: buildAuditBannerHtml(fuente, nombre, cedula, ev.fechaHora) });
 
     const buffer = await page.screenshot({ path: ev.fullPath, fullPage: true });
-    const imagenBase64 = buffer.toString('base64');
+    const driveInfo = await uploadPngToDrive(buffer, ev.fileName, ev.folderPeriodo, ev.folderPersona);
 
     res.json({
       ok: true,
       fuente: 'FISCALIA',
       coincidencia: conResultados,
       resumen: conResultados ? 'Posibles registros encontrados en Fiscalía (revisar captura)' : 'Consulta Fiscalía completada — Ver captura',
-      imagenBase64,
-      rutaArchivo: ev.relPath,
+      imagenBase64: buffer.toString('base64'),
+      rutaArchivo: driveInfo ? driveInfo.webViewLink : ev.relPath,
       fechaConsulta: ev.fechaHora
     });
   } catch (err) {
@@ -541,7 +788,7 @@ app.post('/api/consultar/sentenciados', async (req, res) => {
 
   let browser;
   try {
-    browser = await chromium.launch({ headless: false });
+    browser = await launchBrowser();
     const page = await browser.newPage({ viewport: { width: 1366, height: 900 } });
     await page.goto('https://procesosjudiciales.funcionjudicial.gob.ec/busqueda-filtros', {
       waitUntil: 'domcontentloaded',
@@ -555,7 +802,6 @@ app.post('/api/consultar/sentenciados', async (req, res) => {
     const cleanNombre = normalizeText(nombre);
 
     try {
-      // Buscar campos típicos en eSATJE (Cédula / RUC del demandado/procesado o Apellidos y Nombres)
       const allInputs = page.locator('input:visible');
       const count = await allInputs.count();
       for (let i = 0; i < count; i++) {
@@ -572,14 +818,13 @@ app.post('/api/consultar/sentenciados', async (req, res) => {
         }
       }
 
-      // Intentar hacer clic en botón Buscar
       const btnBuscar = page.locator('button:has-text("Buscar"), button[type="submit"]').first();
       if (await btnBuscar.isVisible()) {
         await btnBuscar.click();
       }
     } catch (_) {}
 
-    await page.waitForTimeout(12000);
+    await page.waitForTimeout(8000);
 
     const pageText = normalizeText(await page.evaluate(() => document.body ? document.body.innerText : ''));
     const sinCausas = /NO SE ENCONTRARON|NO EXISTEN REGISTROS|0 REGISTROS|SIN RESULTADOS/.test(pageText);
@@ -592,15 +837,15 @@ app.post('/api/consultar/sentenciados', async (req, res) => {
     }, { bannerHtml: buildAuditBannerHtml(fuente, nombre, cedula, ev.fechaHora) });
 
     const buffer = await page.screenshot({ path: ev.fullPath, fullPage: true });
-    const imagenBase64 = buffer.toString('base64');
+    const driveInfo = await uploadPngToDrive(buffer, ev.fileName, ev.folderPeriodo, ev.folderPersona);
 
     res.json({
       ok: true,
       fuente: 'SENTENCIADOS',
       coincidencia: conCausas,
       resumen: conCausas ? 'Procesos judiciales detectados (revisar captura)' : 'Sin procesos / sentencias visibles en Función Judicial',
-      imagenBase64,
-      rutaArchivo: ev.relPath,
+      imagenBase64: buffer.toString('base64'),
+      rutaArchivo: driveInfo ? driveInfo.webViewLink : ev.relPath,
       fechaConsulta: ev.fechaHora
     });
   } catch (err) {
@@ -635,7 +880,7 @@ app.post('/api/consultar/todas', async (req, res) => {
 app.listen(PORT, () => {
   console.log(`=================================================================`);
   console.log(` SERVIDOR DEBIDA DILIGENCIA PLA/FT - NOTARÍA 81 DE GUAYAQUIL`);
-  console.log(` Ejecutándose en: http://localhost:${PORT}`);
-  console.log(` Evidencias PNG guardadas en: ${EVIDENCIAS_DIR}`);
+  console.log(` Ejecutándose en puerto: ${PORT}`);
+  console.log(` Carpeta Google Drive destino: ${ROOT_FOLDER_ID}`);
   console.log(`=================================================================`);
 });
