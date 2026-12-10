@@ -3000,6 +3000,7 @@
                 const ok = isIntervDdbDone(cid);
                 return `<button type="button" class="btn sm ${cid === selPersonId ? '' : 'ghost'}" data-sel-iv="${esc(cid)}">${esc(iv.nombre || cid)} · ${ok ? 'Atendido' : 'Pendiente'}</button>`;
               }).join('')}
+              <button type="button" class="btn sm ok" id="btn-m2-generar-pdf-dd">Generar PDF Riesgo y Capturas</button>
               <button type="button" class="btn sm ghost" id="btn-m2-book-print-dd">Imprimir Debida Diligencia</button>
             </div>
           </div>
