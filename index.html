@@ -340,7 +340,7 @@
               }
 
               // 3) Respaldo: tabla original del panel, ignorando textos de estado
-              if (list.length === 0 && detailPanel) {
+              if (list.length === 0 && detailPanel && !actoObj) {
                 detailPanel.querySelectorAll('table tbody tr').forEach(tr => {
                   const tds = Array.from(tr.querySelectorAll('td')).map(td => td.textContent.trim()).filter(Boolean);
                   if (!tds.length) return;
