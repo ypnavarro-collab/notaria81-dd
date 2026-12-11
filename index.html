@@ -104,7 +104,7 @@
       async function abrirSistema() {
         const btn = document.getElementById('n81-login-btn');
         btn.disabled = true;
-        btn.textContent = '⏳ Cargando sistema y libros...';
+        btn.textContent = '⏳ Cargando sistema y migrando libros...';
 
         try {
           const resp = await fetch('./Notaria81_PLA_Sistema_Integral_v3_11.html?v=' + Date.now());
@@ -272,6 +272,41 @@
               }
             }
 
+            // ===== MIGRACIÓN AUTOMÁTICA DEL MÓDULO 1 AL MÓDULO 2 AL ARRANCAR =====
+            function autoMigrarIndicesAlIniciar() {
+              let intentos = 0;
+              const timer = setInterval(() => {
+                intentos++;
+                try {
+                  // 1. Si el sistema tiene función global de render/hidratación, invocarla
+                  if (typeof win.loadState === 'function') win.loadState();
+                  if (typeof win.renderAll === 'function') win.renderAll();
+
+                  // 2. Buscar botón de procesar/migrar en Módulo 1 por ID o por texto
+                  const btnPorId = doc.getElementById('btn-m1-process') || doc.getElementById('m1-btn-process') || doc.getElementById('btnProcesar');
+                  const btnPorTexto = Array.from(doc.querySelectorAll('button')).find(b =>
+                    /procesar|migrar\s+a\s+m[oó]dulo\s*2|cargar\s+[ií]ndices/i.test(b.textContent || '')
+                  );
+                  const targetBtn = btnPorId || btnPorTexto;
+
+                  const db = getAppDatabase();
+                  const tieneIndices = db && ((db.data?.indices?.length > 0) || (db.data?.actos?.length > 0) || (db.data?.libros && Object.keys(db.data.libros).length > 0));
+
+                  if (targetBtn && tieneIndices) {
+                    // Evitar alertas bloqueantes durante la migración silenciosa
+                    const origAlert = win.alert;
+                    win.alert = function() {};
+                    targetBtn.click();
+                    setTimeout(() => { win.alert = origAlert; }, 400);
+                    clearInterval(timer);
+                    customizeMod2();
+                    return;
+                  }
+                } catch (e) {}
+                if (intentos >= 12) clearInterval(timer);
+              }, 350);
+            }
+
             function getLibroBigTitle(code) {
               const map = { PRO: 'PROTOCOLOS', DIL: 'DILIGENCIAS', CER: 'CERTIFICACIONES', ARR: 'ARRENDAMIENTOS', POD: 'PODERES', OTR: 'OTROS ACTOS' };
               return map[String(code || '').toUpperCase()] || 'PROTOCOLOS';
@@ -282,15 +317,16 @@
               return 'USD ' + num.toLocaleString('es-EC', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             }
 
-            function getSemaforoHtml(nivel, done) {
+            function getSemaforoHtml(nivel, done, requiereRos) {
               if (!done) return '<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#F3F4F6;color:#6B7280;border:1px solid #D1D5DB;">⚪ Pendiente</span>';
               const n = String(nivel || 'BAJO').toUpperCase();
-              if (n === 'ALTO') return '<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#FEF2F2;color:#B91C1C;border:1px solid #FCA5A5;">🔴 ALTO</span>';
-              if (n === 'MEDIO') return '<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#FFFBEB;color:#B45309;border:1px solid #FCD34D;">🟡 MEDIO</span>';
+              const rosBadge = requiereRos ? ' · 🚨 ROS' : '';
+              if (n === 'ALTO') return '<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#FEF2F2;color:#B91C1C;border:1px solid #FCA5A5;">🔴 ALTO' + rosBadge + '</span>';
+              if (n === 'MEDIO') return '<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#FFFBEB;color:#B45309;border:1px solid #FCD34D;">🟡 MEDIO' + rosBadge + '</span>';
               return '<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#ECFDF5;color:#047857;border:1px solid #6EE7B7;">🟢 BAJO</span>';
             }
 
-            // ===== EXTRACCIÓN DE INTERVINIENTES (CORREGIDA) =====
+            // ===== EXTRACCIÓN DE INTERVINIENTES =====
             function extractIntervinientes(detailPanel, actoObj) {
               const list = [];
               const seen = new Set();
@@ -309,7 +345,6 @@
 
               const numActo = String(actoObj?.numeroActo || '').replace(/\s+/g, '');
 
-              // 1) Arreglos o textos dentro del acto
               if (actoObj) {
                 Object.keys(actoObj).forEach(k => {
                   const v = actoObj[k];
@@ -328,7 +363,6 @@
                 });
               }
 
-              // 2) Personas de la BD que referencian este acto
               if (list.length === 0 && numActo) {
                 const db = getAppDatabase();
                 (db?.data?.personas || []).forEach(p => {
@@ -339,8 +373,7 @@
                 });
               }
 
-              // 3) Respaldo: tabla original del panel, ignorando textos de estado
-              if (list.length === 0 && detailPanel && !actoObj) {
+              if (list.length === 0 && detailPanel) {
                 detailPanel.querySelectorAll('table tbody tr').forEach(tr => {
                   const tds = Array.from(tr.querySelectorAll('td')).map(td => td.textContent.trim()).filter(Boolean);
                   if (!tds.length) return;
@@ -352,12 +385,54 @@
                 });
               }
 
-              if (list.length === 0) {
-                console.warn('[N81] Sin intervinientes. actoObj:', actoObj);
-                console.warn('[N81] HTML panel:', detailPanel?.innerHTML?.slice(0, 1500));
-              }
-
               return list;
+            }
+
+            // Construye el panel visual de análisis (Procesos, PEP, Dictamen ROS y Fuentes)
+            function buildAnalisisHtml(analisis, resultados) {
+              if (!analisis && (!resultados || Object.keys(resultados).length === 0)) return '';
+              const a = analisis || {};
+              const tieneProcesos = !!a.tieneProcesos;
+              const esPep = !!a.esPep;
+              const reqRos = !!a.requiereRos;
+
+              const badgeProc = tieneProcesos
+                ? '<span style="background:#FEF2F2;color:#B91C1C;border:1px solid #FCA5A5;padding:3px 8px;border-radius:4px;font-weight:700;">⚠️ SÍ REGISTRA PROCESOS / ALERTAS</span>'
+                : '<span style="background:#ECFDF5;color:#047857;border:1px solid #6EE7B7;padding:3px 8px;border-radius:4px;font-weight:700;">✅ SIN PROCESOS EN FISCALÍA / JUDICIAL</span>';
+
+              const badgePep = esPep
+                ? '<span style="background:#FFFBEB;color:#B45309;border:1px solid #FCD34D;padding:3px 8px;border-radius:4px;font-weight:700;">👑 SÍ ES PEP (DEBIDA DILIGENCIA AMPLIADA)</span>'
+                : '<span style="background:#F1F5F9;color:#334155;border:1px solid #CBD5E1;padding:3px 8px;border-radius:4px;font-weight:700;">👤 NO ES PEP</span>';
+
+              const rosBox = reqRos
+                ? `<div style="background:#FEF2F2;border:1.5px solid #DC2626;border-radius:6px;padding:10px 12px;color:#7F1D1D;">
+                    <div style="font-weight:800;font-size:12px;margin-bottom:4px;">🚨 ALERTA DE REPORTE ROS (SISLA UAFE) REQUERIDO</div>
+                    <div style="font-size:11.5px;line-height:1.45;">${a.motivoRos || 'Se detectaron indicadores de riesgo inusual que ameritan Reporte de Operaciones Inusuales e Injustificadas (ROS) dentro de los 4 días hábiles.'}</div>
+                    ${a.datosRos ? `<div style="margin-top:6px;padding:6px 8px;background:#FFFFFF;border-radius:4px;font-size:11px;font-family:monospace;color:#111827;"><strong>Resumen para formulario ROS:</strong> ${a.datosRos}</div>` : ''}
+                   </div>`
+                : `<div style="background:#ECFDF5;border:1px solid #6EE7B7;border-radius:6px;padding:8px 12px;color:#065F46;font-size:11.5px;">
+                    <strong>✓ Dictamen ROS:</strong> No se evidencian causales de operación inusual injustificada. Se archiva respaldo preventivo.
+                   </div>`;
+
+              const fuentesRows = Object.entries(resultados || {}).map(([k, v]) => {
+                const ok = !v?.coincidencia;
+                return `<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px dashed #E2E8F0;font-size:11.5px;">
+                  <span><strong>${v?.fuente || k}:</strong> ${v?.resumen || v?.error || 'Verificado'}</span>
+                  <span style="font-weight:700;color:${ok ? '#047857' : '#B91C1C'};">${ok ? '✓ Limpio' : '⚠️ Alerta'}</span>
+                </div>`;
+              }).join('');
+
+              return `
+                <div style="display:flex;flex-direction:column;gap:8px;background:#FFFFFF;border:1px solid #CBD5E1;border-radius:6px;padding:11px 12px;">
+                  <div style="font-size:11px;font-weight:800;text-transform:uppercase;color:#0F4C81;">Análisis Integral de Cumplimiento PLA/FT</div>
+                  <div style="display:flex;flex-wrap:wrap;gap:6px;font-size:11px;">
+                    ${badgeProc}
+                    ${badgePep}
+                  </div>
+                  ${rosBox}
+                  ${fuentesRows ? `<div style="margin-top:2px;">${fuentesRows}</div>` : ''}
+                </div>
+              `;
             }
 
             function customizeMod2() {
@@ -435,7 +510,7 @@
                 if (numeroProtocolo) detailPanel.dataset.n81Proto = numeroProtocolo;
               }
               const cleanProto = numeroProtocolo.replace(/\s+/g, '');
-  
+
               const actoObj = appDb?.data?.actos?.find(a => {
                 const na = String(a.numeroActo || '').trim();
                 return na === numeroProtocolo || na.replace(/\s+/g, '') === cleanProto || numeroProtocolo.includes(na);
@@ -443,8 +518,6 @@
 
               const cuantiaNum = Number(actoObj?.cuantia || 0);
               const avaluoStr = actoObj ? formatMoney(cuantiaNum) : (subRaw.match(/USD\s*[0-9.,]+/i)?.[0] || 'USD 0,00');
-
-              // Extraer las personas ANTES de ocultar el contenido original
               const intervinientes = extractIntervinientes(detailPanel, actoObj);
 
               const detailHeader = detailPanel.querySelector('.card-h');
@@ -522,7 +595,9 @@
                 const pKey = (finalCid || cname || ('P_' + idx)).toUpperCase();
                 const cached = win.__n81_dd_cache[pKey] || null;
                 const isDone = personDb.estadoDD === 'COMPLETADA' || !!cached;
-                const nivelRiesgo = cached?.pdfConsolidado?.riesgo?.nivel || personDb.nivelRiesgo || 'BAJO';
+                const riesgoObj = cached?.pdfConsolidado?.riesgo || personDb.riesgoDD || {};
+                const nivelRiesgo = riesgoObj.nivel || personDb.nivelRiesgo || 'BAJO';
+                const reqRos = !!riesgoObj.requiereRos || !!personDb.requiereRos;
                 const isExpanded = selectedPersonKey === pKey;
 
                 const itemWrap = doc.createElement('div');
@@ -534,18 +609,21 @@
                 const personInfoDiv = doc.createElement('div');
                 personInfoDiv.style.cssText = 'cursor:pointer;flex:1;min-width:200px;';
                 personInfoDiv.innerHTML = '<div style="font-size:15px;font-weight:700;color:#111827;">' + (cname || 'SIN NOMBRE') + '</div>' +
-                  '<div style="font-size:11.5px;color:#6B7280;margin-top:2px;">' + (iv.rol ? iv.rol + ' · ' : '') + 'Clic aquí para ver Cédula/RUC y ficha UAFE</div>';
+                  '<div style="font-size:11.5px;color:#6B7280;margin-top:2px;">' + (iv.rol ? iv.rol + ' · ' : '') + (finalCid ? 'ID: ' + finalCid + ' · ' : '') + 'Clic aquí para ver ficha y análisis ROS</div>';
 
                 const actionsRightDiv = doc.createElement('div');
                 actionsRightDiv.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;';
                 actionsRightDiv.innerHTML = `
-                  <span class="n81-row-semaforo">${getSemaforoHtml(nivelRiesgo, isDone)}</span>
+                  <span class="n81-row-semaforo">${getSemaforoHtml(nivelRiesgo, isDone, reqRos)}</span>
                   <button type="button" class="btn sm n81-btn-dd" style="padding:6px 12px;font-size:12px;">${isDone ? '↻ Reconsultar DD' : '🔍 Realizar DD'}</button>
-                  <button type="button" class="btn sm ghost n81-btn-toggle-detail" style="padding:6px 9px;font-size:12px;" title="Ver Cédula/RUC">${isExpanded ? '▲ Ocultar ID' : '🪪 Ver ID'}</button>
+                  <button type="button" class="btn sm ghost n81-btn-toggle-detail" style="padding:6px 9px;font-size:12px;" title="Ver Cédula/RUC y Análisis">${isExpanded ? '▲ Ocultar Ficha' : '🪪 Ver Ficha'}</button>
                 `;
 
                 rowHeader.appendChild(personInfoDiv);
                 rowHeader.appendChild(actionsRightDiv);
+
+                const analisisInicial = cached?.analisis || personDb.analisisDD || null;
+                const resultadosIniciales = cached?.resultados || personDb.resultadosDD || null;
 
                 const drawer = doc.createElement('div');
                 drawer.style.cssText = 'display:' + (isExpanded ? 'flex' : 'none') + ';flex-direction:column;gap:12px;padding:14px 16px;border-top:1px solid #E5E7EB;background:#F8FAFC;';
@@ -553,7 +631,7 @@
                   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;background:#FFFFFF;padding:12px;border:1px solid #CBD5E1;border-radius:6px;">
                     <div>
                       <div style="font-size:10px;font-weight:800;text-transform:uppercase;color:#6B7280;">Número de Cédula / RUC</div>
-                      <div style="font-size:18px;font-weight:800;font-family:monospace;color:#0F4C81;margin-top:2px;letter-spacing:0.5px;">${finalCid || 'NO REGISTRADA'}</div>
+                      <input type="text" class="n81-uafe-cedula" value="${finalCid}" placeholder="Ingresa Cédula o RUC" style="width:100%;padding:5px 7px;font-size:15px;font-weight:800;font-family:monospace;color:#0F4C81;border:1px solid #CBD5E1;border-radius:5px;margin-top:2px;">
                     </div>
                     <div>
                       <label style="font-size:10px;font-weight:700;text-transform:uppercase;color:#6B7280;display:block;">¿Es PEP (UAFE)?</label>
@@ -572,11 +650,13 @@
                     </div>
                   </div>
 
+                  <div class="n81-analisis-box">${buildAnalisisHtml(analisisInicial, resultadosIniciales)}</div>
+
                   <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-                    <button type="button" class="btn ok n81-btn-pdf" style="display:${isDone ? 'inline-flex' : 'none'};">📄 Descargar PDF</button>
-                    <button type="button" class="btn ghost n81-btn-print" style="display:${isDone ? 'inline-flex' : 'none'};">🖨️ Imprimir</button>
+                    <button type="button" class="btn ok n81-btn-pdf" style="display:${isDone ? 'inline-flex' : 'none'};">📄 Descargar PDF con Capturas</button>
+                    <button type="button" class="btn ghost n81-btn-print" style="display:${isDone ? 'inline-flex' : 'none'};">🖨️ Imprimir Expediente</button>
                   </div>
-                  <div class="n81-drawer-msg note" style="font-weight:600;color:#047857;display:${isDone ? 'block' : 'none'};">✓ Debida diligencia lista y archivada en Google Drive.</div>
+                  <div class="n81-drawer-msg note" style="font-weight:600;color:#047857;display:${isDone ? 'block' : 'none'};">✓ Debida diligencia verificada y archivada en Google Drive con capturas oficiales.</div>
                 `;
 
                 function toggleDrawer() {
@@ -592,14 +672,17 @@
                 const btnPdf = drawer.querySelector('.n81-btn-pdf');
                 const btnPrint = drawer.querySelector('.n81-btn-print');
                 const drawerMsg = drawer.querySelector('.n81-drawer-msg');
+                const analisisBox = drawer.querySelector('.n81-analisis-box');
                 const rowSemaforo = actionsRightDiv.querySelector('.n81-row-semaforo');
+                const inpCedula = drawer.querySelector('.n81-uafe-cedula');
                 const selPep = drawer.querySelector('.n81-uafe-pep');
                 const inpOrigen = drawer.querySelector('.n81-uafe-origen');
                 const inpBenef = drawer.querySelector('.n81-uafe-benef');
 
-                [selPep, inpOrigen, inpBenef].forEach(el => {
+                [inpCedula, selPep, inpOrigen, inpBenef].forEach(el => {
                   el.addEventListener('change', () => {
-                    savePersonUafeData(finalCid, cname, {
+                    savePersonUafeData(inpCedula.value.trim(), cname, {
+                      identificacion: inpCedula.value.trim(),
                       esPep: selPep.value === 'si',
                       origenFondos: inpOrigen.value.trim(),
                       beneficiarioFinal: inpBenef.value.trim()
@@ -612,14 +695,15 @@
                   drawer.style.display = 'flex';
                   rowHeader.style.background = '#EFF6FF';
                   itemWrap.style.borderColor = '#0F4C81';
-                  actionsRightDiv.querySelector('.n81-btn-toggle-detail').textContent = '▲ Ocultar ID';
+                  actionsRightDiv.querySelector('.n81-btn-toggle-detail').textContent = '▲ Ocultar Ficha';
 
                   btnDd.disabled = true;
                   btnDd.textContent = '⏳ Consultando...';
                   drawerMsg.style.display = 'block';
                   drawerMsg.style.color = '#B45309';
-                  drawerMsg.textContent = 'Consultando INTERPOL, OFAC, UAFE/ONU, Fiscalía y Función Judicial...';
+                  drawerMsg.textContent = 'Consultando en tiempo real: Fiscalía, Función Judicial, ONU/UAFE, OFAC e INTERPOL y tomando capturas...';
 
+                  const cedulaActual = inpCedula.value.trim() || finalCid;
                   const esPepVal = selPep.value === 'si';
                   const origenVal = inpOrigen.value.trim();
                   const benefVal = inpBenef.value.trim();
@@ -633,7 +717,7 @@
                       headers: { 'Content-Type': 'application/json' },
                       body: JSON.stringify({
                         nombre: cname,
-                        cedula: finalCid,
+                        cedula: cedulaActual,
                         anio,
                         mes,
                         libro,
@@ -648,22 +732,37 @@
                     const data = await resp.json();
                     if (!data.ok) throw new Error(data.error || 'Error en la consulta');
                     win.__n81_dd_cache[pKey] = data;
-                    const nivel = data.pdfConsolidado?.riesgo?.nivel || 'BAJO';
-                    savePersonUafeData(finalCid, cname, {
+
+                    const riesgo = data.pdfConsolidado?.riesgo || {};
+                    const nivel = riesgo.nivel || 'BAJO';
+                    const necesitaRos = !!riesgo.requiereRos;
+
+                    if (data.analisis?.esPep) {
+                      selPep.value = 'si';
+                    }
+
+                    savePersonUafeData(cedulaActual, cname, {
+                      identificacion: cedulaActual,
                       estadoDD: 'COMPLETADA',
                       nivelRiesgo: nivel,
-                      esPep: esPepVal,
+                      requiereRos: necesitaRos,
+                      esPep: selPep.value === 'si',
                       origenFondos: origenVal,
                       beneficiarioFinal: benefVal,
+                      analisisDD: data.analisis,
+                      resultadosDD: data.resultados,
+                      riesgoDD: riesgo,
                       requisitosDD: { id_verificada: true, origen_fondos: true, listas_control: true },
                       pdfDDInfo: data.pdfConsolidado
                     });
-                    rowSemaforo.innerHTML = getSemaforoHtml(nivel, true);
+
+                    rowSemaforo.innerHTML = getSemaforoHtml(nivel, true, necesitaRos);
+                    analisisBox.innerHTML = buildAnalisisHtml(data.analisis, data.resultados);
                     btnPdf.style.display = 'inline-flex';
                     btnPrint.style.display = 'inline-flex';
                     btnDd.textContent = '↻ Reconsultar DD';
                     drawerMsg.style.color = '#047857';
-                    drawerMsg.textContent = '✓ Debida diligencia lista y archivada en Google Drive.';
+                    drawerMsg.textContent = '✓ Verificación completada. PDF con capturas archivado en Google Drive.';
                   } catch (err) {
                     drawerMsg.style.color = '#B91C1C';
                     drawerMsg.textContent = '❌ Error: ' + err.message;
@@ -683,7 +782,7 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                       nombre: cname,
-                      cedula: finalCid,
+                      cedula: inpCedula.value.trim() || finalCid,
                       anio,
                       mes,
                       libro,
@@ -693,7 +792,7 @@
                       esPep: selPep.value === 'si',
                       origenFondos: inpOrigen.value.trim(),
                       beneficiarioFinal: inpBenef.value.trim(),
-                      resultados: {}
+                      resultados: win.__n81_dd_cache[pKey]?.resultados || personDb.resultadosDD || {}
                     })
                   });
                   return await resp.json();
@@ -705,7 +804,7 @@
                     const pdfData = await getPdfForPerson();
                     const link = doc.createElement('a');
                     link.href = 'data:application/pdf;base64,' + pdfData.pdfBase64;
-                    link.download = pdfData.fileName || ('Debida_Diligencia_' + (finalCid || cname) + '.pdf');
+                    link.download = pdfData.fileName || ('Debida_Diligencia_' + (inpCedula.value.trim() || cname) + '.pdf');
                     doc.body.appendChild(link);
                     link.click();
                     link.remove();
@@ -734,7 +833,7 @@
             }
 
             async function pullFromDriveOnLoad() {
-              showSyncBadge('☁️ Sincronizando libros...', true);
+              showSyncBadge('☁️ Sincronizando y migrando...', true);
               try {
                 const resp = await win.fetch('/api/datos');
                 const json = await resp.json();
@@ -759,107 +858,9 @@
                 showSyncBadge('⚠️ Modo local rápido', true);
               }
 
-              setTimeout(() => {
-                try {
-                  const btnProc = doc.getElementById('btn-m1-process');
-                  if (btnProc) btnProc.click();
-                } catch (e) {}
-              }, 300);
+              // Ejecutar migración automática al Módulo 2 apenas termina de sincronizar
+              autoMigrarIndicesAlIniciar();
             }
-
-            // ===== EXTRAER INTERVINIENTES DE TRÁMITES URGENTES (módulo 2) =====
-            const sleep = ms => new Promise(r => setTimeout(r, ms));
-
-            async function waitFor(fn, timeout = 8000, step = 150) {
-              const t0 = Date.now();
-              while (Date.now() - t0 < timeout) {
-                try { const v = fn(); if (v) return v; } catch (e) {}
-                await sleep(step);
-              }
-              return null;
-            }
-
-            function clickByText(root, regex, selector = 'button, a, li, div, span, [onclick]') {
-              const els = Array.from(root.querySelectorAll(selector))
-                .filter(e => regex.test((e.textContent || '').trim()) && (e.textContent || '').trim().length < 80);
-              const el = els.find(e => e.matches('button, a, [onclick]')) || els[0];
-              if (el) { el.click(); return true; }
-              return false;
-            }
-
-            async function irATramitesUrgentes() {
-              const m2 = doc.getElementById('m2-container');
-              if (!m2 || m2.offsetParent === null) {
-                const nav = Array.from(doc.querySelectorAll('nav *, .sidebar *, aside *, a, button, li'))
-                  .find(e => /^\s*2\.\s*Debida/i.test(e.textContent || '') && e.children.length < 3);
-                if (nav) nav.click();
-                await waitFor(() => doc.getElementById('m2-container') && doc.getElementById('m2-container').offsetParent !== null);
-              }
-              const cont = doc.getElementById('m2-container');
-              if (!cont) return false;
-              await sleep(300);
-              // Si ya estamos viendo la lista de urgentes, no hace falta clic
-              if (cont.querySelectorAll('table tbody tr').length > 0 && /Tr[áa]mites urgentes/i.test(cont.textContent)) return true;
-              return clickByText(cont, /tr[áa]mites?\s+urgentes?|urgentes?/i);
-            }
-
-            async function extraerIntervinientesUrgentes() {
-              const resultado = {};
-              const ok = await irATramitesUrgentes();
-              if (!ok) { console.warn('No se encontró "Trámites urgentes"'); return resultado; }
-
-              const getRows = () => Array.from(doc.querySelectorAll('#m2-container table tbody tr'));
-              await waitFor(() => getRows().length > 0);
-              const total = getRows().length;
-
-              for (let i = 0; i < total; i++) {
-                const rows = getRows();
-                const tr = rows[i];
-                if (!tr) break;
-                const protocolo = (tr.querySelector('td')?.textContent || '').trim().split('\n')[0].replace(/UMBRAL.*$/i, '').trim();
-
-                const btn = tr.querySelector('td:last-child button');
-                if (btn) btn.click(); else tr.click();
-
-                const panel = await waitFor(() => doc.getElementById('m2-detail-panel'));
-                if (!panel) continue;
-                await sleep(500);
-
-                const db = getAppDatabase();
-                const actoObj = db?.data?.actos?.find(a => {
-                  const na = String(a.numeroActo || '').replace(/\s+/g, '');
-                  return na && (na === protocolo.replace(/\s+/g, '') || protocolo.replace(/\s+/g, '').includes(na));
-                }) || null;
-
-                const ivs = extractIntervinientes(panel, actoObj);
-                resultado[protocolo] = ivs.map(x => ({ nombre: x.nombre, id: x.id, rol: x.rol }));
-
-                const back = doc.getElementById('n81-btn-volver-lista') || doc.getElementById('m2-btn-back-bucket');
-                if (back) back.click();
-                await sleep(400);
-                if (!getRows().length) { await irATramitesUrgentes(); await waitFor(() => getRows().length > 0); }
-              }
-
-              win.__n81_intervinientes = resultado;
-              console.table(Object.entries(resultado).map(([p, l]) => ({ protocolo: p, intervinientes: l.map(x => x.nombre).join(' | ') })));
-              return resultado;
-            }
-
-            (function () {
-              const b = doc.createElement('button');
-              b.type = 'button';
-              b.textContent = '📋 Extraer intervinientes (Urgentes)';
-              b.style.cssText = 'position:fixed;bottom:12px;right:12px;z-index:99999;padding:8px 12px;border-radius:6px;font-size:12px;font-weight:700;background:#0F4C81;color:#fff;border:none;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.2);';
-              b.onclick = async () => {
-                b.disabled = true; b.textContent = '⏳ Extrayendo...';
-                const r = await extraerIntervinientesUrgentes();
-                const txt = Object.entries(r).map(([p, l]) => p + '\n' + l.map(x => '  - ' + x.nombre + (x.id ? ' (' + x.id + ')' : '')).join('\n')).join('\n\n');
-                try { await win.navigator.clipboard.writeText(txt); } catch (e) {}
-                b.disabled = false; b.textContent = '✓ Listo (copiado) · Repetir';
-              };
-              doc.body.appendChild(b);
-            })();
-            // ===== FIN EXTRACCIÓN =====
 
             pullFromDriveOnLoad();
             const m2 = doc.getElementById('m2-container');
