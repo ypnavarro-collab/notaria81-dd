@@ -2,21 +2,93 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <title>Notaría 81 · Sistema PLA/FT</title>
+  <title>Notaría 81 · Acceso Seguro PLA/FT</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
-    html, body { margin: 0; padding: 0; height: 100%; background: #F3F4F6; }
-    #loader-n81 { display: flex; align-items: center; justify-content: center; height: 100vh; font-family: sans-serif; color: #0F4C81; font-weight: 700; font-size: 16px; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; height: 100%; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background: #0F172A; }
+    #n81-login-screen {
+      position: fixed; inset: 0; z-index: 999999;
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+      background: radial-gradient(circle at top right, #1E3A8A, #0F172A 65%);
+    }
+    .login-card {
+      width: 100%; max-width: 390px; background: #FFFFFF; border-radius: 12px;
+      padding: 28px 26px; box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45);
+    }
+    .login-badge {
+      display: inline-block; background: #EFF6FF; color: #0F4C81; font-size: 11px;
+      font-weight: 800; padding: 4px 10px; border-radius: 999px; letter-spacing: 0.4px;
+      text-transform: uppercase; margin-bottom: 10px;
+    }
+    .login-card h1 { margin: 0 0 6px; font-size: 21px; color: #111827; }
+    .login-card p { margin: 0 0 20px; font-size: 13px; color: #4B5563; line-height: 1.4; }
+    .login-label { display: block; font-size: 11.5px; font-weight: 700; color: #374151; margin-bottom: 6px; text-transform: uppercase; }
+    .login-input {
+      width: 100%; padding: 11px 13px; font-size: 15px; border: 1.5px solid #CBD5E1;
+      border-radius: 8px; outline: none; transition: border-color .15s;
+    }
+    .login-input:focus { border-color: #0F4C81; }
+    .login-btn {
+      width: 100%; margin-top: 14px; padding: 12px; font-size: 14.5px; font-weight: 700;
+      color: #FFFFFF; background: #0F4C81; border: none; border-radius: 8px; cursor: pointer;
+    }
+    .login-btn:hover { background: #0B3A63; }
+    .login-btn:disabled { opacity: 0.65; cursor: wait; }
+    .login-err {
+      margin-top: 10px; padding: 8px 10px; border-radius: 6px; font-size: 12.5px;
+      font-weight: 600; color: #B91C1C; background: #FEF2F2; border: 1px solid #FCA5A5;
+      display: none;
+    }
+    .login-foot { margin-top: 16px; text-align: center; font-size: 11px; color: #6B7280; }
   </style>
 </head>
 <body>
-  <div id="loader-n81">Cargando Sistema Integral Notaría 81...</div>
+  <div id="n81-login-screen">
+    <form class="login-card" id="n81-login-form">
+      <span class="login-badge">Notaría 81 · Guayaquil</span>
+      <h1>Sistema Prevención PLA/FT</h1>
+      <p>Ingresa tu clave institucional para acceder a los libros, matrices y expedientes de Debida Diligencia.</p>
+
+      <label class="login-label" for="n81-pass-input">Clave de Acceso</label>
+      <input id="n81-pass-input" class="login-input" type="password" placeholder="••••••••••••" autocomplete="current-password" required autofocus>
+
+      <button type="submit" id="n81-login-btn" class="login-btn">🔓 Ingresar al Sistema</button>
+      <div id="n81-login-err" class="login-err"></div>
+
+      <div class="login-foot">Conexión cifrada · Respaldo automático en Google Drive</div>
+    </form>
+  </div>
+
   <script>
-    (async function() {
+    (function() {
       const RENDER_API = 'https://notaria81-dd.onrender.com';
-      try {
-        const resp = await fetch('./Notaria81_PLA_Sistema_Integral_v3_11.html', { cache: 'no-store' });
-        if (!resp.ok) throw new Error('No se encontró el archivo HTML principal');
+      const LOCAL_FALLBACK_KEY = 'Notaria81*2026';
+
+      // Despertar servidor Render en segundo plano mientras el usuario escribe su clave
+      fetch(RENDER_API + '/api/ping', { mode: 'cors' }).catch(() => {});
+
+      async function verifyPassword(pass) {
+        try {
+          const r = await fetch(RENDER_API + '/api/auth', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password: pass })
+          });
+          if (r.ok) {
+            const j = await r.json();
+            return !!j.ok;
+          }
+        } catch (_) {}
+        return pass === LOCAL_FALLBACK_KEY;
+      }
+
+      async function bootApplication() {
+        const btn = document.getElementById('n81-login-btn');
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Cargando sistema y libros...'; }
+
+        const resp = await fetch('./Notaria81_PLA_Sistema_Integral_v3_11.html', { cache: 'default' });
+        if (!resp.ok) throw new Error('No se encontró el archivo principal del sistema');
         let html = await resp.text();
 
         const enhancerScript = `
@@ -25,8 +97,15 @@
               const BACKEND = '${RENDER_API}';
               let syncTimer = null;
               let isApplyingRemote = false;
+              let lastSyncedHash = '';
               let selectedPersonKey = null;
               window.__n81_dd_cache = window.__n81_dd_cache || {};
+
+              // Bloqueo de seguridad si alguien abre sin sesión validada
+              if (sessionStorage.getItem('n81_auth_ok') !== '1') {
+                window.location.reload();
+                return;
+              }
 
               const origFetch = window.fetch.bind(window);
               window.fetch = function(input, init) {
@@ -36,14 +115,64 @@
                 return origFetch(input, init);
               };
 
-              function showSyncBadge(text, isWarn) {
-                let el = document.getElementById('n81-drive-badge');
-                if (!el) {
-                  el = document.createElement('div');
-                  el.id = 'n81-drive-badge';
-                  el.style.cssText = 'position:fixed;bottom:12px;left:12px;z-index:99999;padding:6px 12px;border-radius:6px;font-size:11.5px;font-weight:600;font-family:sans-serif;box-shadow:0 2px 8px rgba(0,0,0,0.15);';
-                  document.body.appendChild(el);
+              // Compresión GZIP nativa para manejar muchos Excel con alta velocidad
+              async function compressStringToBase64(str) {
+                if (typeof CompressionStream === 'undefined') return null;
+                const stream = new Blob([str]).stream().pipeThrough(new CompressionStream('gzip'));
+                const buf = await new Response(stream).arrayBuffer();
+                const bytes = new Uint8Array(buf);
+                let binary = '';
+                const chunkSize = 0x8000;
+                for (let i = 0; i < bytes.length; i += chunkSize) {
+                  binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
                 }
+                return btoa(binary);
+              }
+
+              async function decompressBase64ToString(b64) {
+                if (typeof DecompressionStream === 'undefined') return null;
+                const bin = atob(b64);
+                const bytes = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+                return await new Response(stream).text();
+              }
+
+              function fastHash(str) {
+                let h = 2166136261;
+                for (let i = 0; i < str.length; i++) {
+                  h ^= str.charCodeAt(i);
+                  h += (h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24);
+                }
+                return (h >>> 0).toString(16) + '_' + str.length;
+              }
+
+              function showSyncBadge(text, isWarn) {
+                let wrap = document.getElementById('n81-status-bar');
+                if (!wrap) {
+                  wrap = document.createElement('div');
+                  wrap.id = 'n81-status-bar';
+                  wrap.style.cssText = 'position:fixed;bottom:12px;left:12px;z-index:99999;display:flex;align-items:center;gap:6px;font-family:sans-serif;';
+
+                  const badge = document.createElement('div');
+                  badge.id = 'n81-drive-badge';
+                  badge.style.cssText = 'padding:6px 11px;border-radius:6px;font-size:11.5px;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,0.15);';
+
+                  const lockBtn = document.createElement('button');
+                  lockBtn.type = 'button';
+                  lockBtn.textContent = '🔒 Salir';
+                  lockBtn.title = 'Bloquear sistema';
+                  lockBtn.style.cssText = 'padding:6px 10px;border-radius:6px;font-size:11.5px;font-weight:700;background:#1E293B;color:#FFF;border:none;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.15);';
+                  lockBtn.onclick = () => {
+                    sessionStorage.removeItem('n81_auth_ok');
+                    window.location.reload();
+                  };
+
+                  wrap.appendChild(badge);
+                  wrap.appendChild(lockBtn);
+                  document.body.appendChild(wrap);
+                }
+                const el = document.getElementById('n81-drive-badge');
                 el.style.background = isWarn ? '#FEF3C7' : '#ECFDF5';
                 el.style.color = isWarn ? '#92400E' : '#065F46';
                 el.style.border = '1px solid ' + (isWarn ? '#F59E0B' : '#10B981');
@@ -61,27 +190,34 @@
 
               async function pushToDrive() {
                 if (isApplyingRemote) return;
-                showSyncBadge('☁️ Guardando en Google Drive...', true);
+                const datos = collectAllLocalStorage();
+                const rawJson = JSON.stringify(datos);
+                const currentHash = fastHash(rawJson);
+                if (currentHash === lastSyncedHash) return;
+
+                showSyncBadge('☁️ Comprimiendo y guardando...', true);
                 try {
-                  const datos = collectAllLocalStorage();
+                  const gzipB64 = await compressStringToBase64(rawJson);
+                  const payload = gzipB64 ? { gzipB64 } : { datos };
                   const r = await fetch('/api/datos', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ datos })
+                    body: JSON.stringify(payload)
                   });
                   if (r.ok) {
+                    lastSyncedHash = currentHash;
                     const hora = new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-                    showSyncBadge('☁️ Guardado en Google Drive (' + hora + ')', false);
+                    showSyncBadge('☁️ Drive al día (' + hora + ')', false);
                   }
                 } catch (e) {
-                  showSyncBadge('⚠️ Guardado local (reintentando Drive)', true);
+                  showSyncBadge('⚠️ Guardado local (reintentando)', true);
                 }
               }
 
               function schedulePush() {
                 if (isApplyingRemote) return;
                 clearTimeout(syncTimer);
-                syncTimer = setTimeout(pushToDrive, 600);
+                syncTimer = setTimeout(pushToDrive, 900);
               }
 
               const origSetItem = localStorage.setItem.bind(localStorage);
@@ -347,44 +483,40 @@
               }
 
               async function pullFromDriveOnLoad() {
+                showSyncBadge('☁️ Sincronizando libros...', true);
                 try {
                   const resp = await fetch('/api/datos');
                   const json = await resp.json();
-                  if (json.ok && json.datos && typeof json.datos === 'object') {
-                    const keys = Object.keys(json.datos);
-                    if (keys.length > 0) {
-                      let changed = false;
-                      isApplyingRemote = true;
-                      for (const k of keys) {
-                        if (localStorage.getItem(k) !== json.datos[k]) {
-                          origSetItem(k, json.datos[k]);
-                          changed = true;
-                        }
-                      }
-                      isApplyingRemote = false;
-                      if (changed && !sessionStorage.getItem('n81_drive_loaded')) {
-                        sessionStorage.setItem('n81_drive_loaded', '1');
-                        window.location.reload();
-                        return;
-                      }
-                      showSyncBadge('☁️ Conectado a Google Drive', false);
-                    } else if (localStorage.length > 0) {
-                      pushToDrive();
-                    }
+                  let datos = json.datos || {};
+                  if (json.gzipB64) {
+                    const unzipped = await decompressBase64ToString(json.gzipB64);
+                    if (unzipped) datos = JSON.parse(unzipped);
                   }
-                } catch (e) {}
+                  const keys = Object.keys(datos);
+                  if (keys.length > 0) {
+                    isApplyingRemote = true;
+                    for (const k of keys) {
+                      origSetItem(k, datos[k]);
+                    }
+                    isApplyingRemote = false;
+                    lastSyncedHash = fastHash(JSON.stringify(collectAllLocalStorage()));
+                    showSyncBadge('☁️ Conectado a Google Drive', false);
+                  } else if (localStorage.length > 0) {
+                    pushToDrive();
+                  } else {
+                    showSyncBadge('☁️ Listo (sin archivos previos)', false);
+                  }
+                } catch (e) {
+                  showSyncBadge('⚠️ Modo local rápido', true);
+                }
 
+                // Procesar índices automáticamente sin recargar la página
                 setTimeout(() => {
                   try {
-                    if (localStorage.length > 0 && !sessionStorage.getItem('n81_auto_proc_done')) {
-                      const btnProc = document.getElementById('btn-m1-process');
-                      if (btnProc) {
-                        sessionStorage.setItem('n81_auto_proc_done', '1');
-                        btnProc.click();
-                      }
-                    }
+                    const btnProc = document.getElementById('btn-m1-process');
+                    if (btnProc) btnProc.click();
                   } catch (e) {}
-                }, 500);
+                }, 250);
               }
 
               window.addEventListener('DOMContentLoaded', () => {
@@ -407,9 +539,34 @@
         document.write(html);
         document.close();
       } catch (err) {
-        document.getElementById('loader-n81').textContent = 'Error cargando el sistema: ' + err.message;
+        alert('Error cargando el sistema: ' + err.message);
       }
-    })();
+    }
+
+    document.getElementById('n81-login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const pass = document.getElementById('n81-pass-input').value.trim();
+      const errBox = document.getElementById('n81-login-err');
+      const btn = document.getElementById('n81-login-btn');
+      errBox.style.display = 'none';
+      btn.disabled = true;
+      btn.textContent = 'Verificando clave...';
+
+      const ok = await verifyPassword(pass);
+      if (ok) {
+        sessionStorage.setItem('n81_auth_ok', '1');
+        await bootApplication();
+      } else {
+        btn.disabled = false;
+        btn.textContent = '🔓 Ingresar al Sistema';
+        errBox.textContent = 'Clave incorrecta. Inténtalo nuevamente.';
+        errBox.style.display = 'block';
+      }
+    });
+
+    if (sessionStorage.getItem('n81_auth_ok') === '1') {
+      bootApplication();
+    }
   </script>
 </body>
 </html>
