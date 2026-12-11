@@ -48,19 +48,19 @@
 </head>
 <body>
   <div id="n81-login-screen">
-    <form class="login-card" id="n81-login-form">
+    <div class="login-card">
       <span class="login-badge">Notaría 81 · Guayaquil</span>
       <h1>Sistema Prevención PLA/FT</h1>
       <p>Ingresa tu clave institucional para acceder a los libros, matrices y expedientes de Debida Diligencia.</p>
 
       <label class="login-label" for="n81-pass-input">Clave de Acceso</label>
-      <input id="n81-pass-input" class="login-input" type="password" placeholder="Ingresa tu clave" autocomplete="current-password" required autofocus>
+      <input id="n81-pass-input" class="login-input" type="password" placeholder="Ingresa tu clave" autocomplete="current-password" autofocus>
 
-      <button type="submit" id="n81-login-btn" class="login-btn">🔓 Ingresar al Sistema</button>
+      <button type="button" id="n81-login-btn" class="login-btn">🔓 Ingresar al Sistema</button>
       <div id="n81-login-err" class="login-err"></div>
 
       <div class="login-foot">Conexión cifrada · Respaldo automático en Google Drive</div>
-    </form>
+    </div>
   </div>
 
   <iframe id="n81-app-frame" title="Sistema Integral Notaría 81"></iframe>
@@ -68,46 +68,36 @@
   <script>
     (function() {
       const RENDER_API = 'https://notaria81-dd.onrender.com';
-      const LOCAL_FALLBACK_KEY = 'Notaria81*2026';
+      const CLAVE_VALIDA = 'Notaria81*2026';
 
-      // Despertar servidor Render en segundo plano
-      fetch(RENDER_API + '/api/ping', { mode: 'cors' }).catch(() => {});
-
-      async function verifyPassword(pass) {
-        if (pass === LOCAL_FALLBACK_KEY) return true;
-        try {
-          const ctrl = new AbortController();
-          const t = setTimeout(() => ctrl.abort(), 5000);
-          const r = await fetch(RENDER_API + '/api/auth', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ password: pass }),
-            signal: ctrl.signal
-          });
-          clearTimeout(t);
-          if (r.ok) {
-            const j = await r.json();
-            return !!j.ok;
-          }
-        } catch (_) {}
-        return false;
+      // Limpiar el "?" de la URL si quedó de antes
+      if (window.location.search) {
+        window.history.replaceState({}, document.title, window.location.pathname);
       }
 
-      async function bootApplication() {
-        const btn = document.getElementById('n81-login-btn');
+      // Despertar servidor Render en segundo plano
+      fetch(RENDER_API + '/api/ping', { mode: 'cors' }).catch(function() {});
+
+      function showError(msg) {
         const errBox = document.getElementById('n81-login-err');
-        if (btn) { btn.disabled = true; btn.textContent = '⏳ Abriendo sistema...'; }
+        errBox.textContent = msg;
+        errBox.style.display = 'block';
+      }
+
+      async function abrirSistema() {
+        const btn = document.getElementById('n81-login-btn');
+        btn.disabled = true;
+        btn.textContent = '⏳ Cargando sistema...';
 
         try {
-          const resp = await fetch('./Notaria81_PLA_Sistema_Integral_v3_11.html', { cache: 'default' });
-          if (!resp.ok) throw new Error('No se pudo cargar Notaria81_PLA_Sistema_Integral_v3_11.html');
+          const resp = await fetch('./Notaria81_PLA_Sistema_Integral_v3_11.html?v=' + Date.now());
+          if (!resp.ok) throw new Error('No se encontró el archivo HTML (' + resp.status + ')');
           const rawHtml = await resp.text();
 
           const frame = document.getElementById('n81-app-frame');
           frame.style.display = 'block';
           document.getElementById('n81-login-screen').style.display = 'none';
 
-          // Inyectar la aplicación dentro del iframe de forma limpia
           frame.srcdoc = rawHtml;
           frame.onload = function() {
             const win = frame.contentWindow;
@@ -120,7 +110,6 @@
             let selectedPersonKey = null;
             win.__n81_dd_cache = win.__n81_dd_cache || {};
 
-            // Redirigir todas las llamadas /api/... al servidor Render
             const origFetch = win.fetch.bind(win);
             win.fetch = function(input, init) {
               if (typeof input === 'string' && input.startsWith('/api/')) {
@@ -175,7 +164,7 @@
                 lockBtn.type = 'button';
                 lockBtn.textContent = '🔒 Salir';
                 lockBtn.style.cssText = 'padding:6px 10px;border-radius:6px;font-size:11.5px;font-weight:700;background:#1E293B;color:#FFF;border:none;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.15);';
-                lockBtn.onclick = () => {
+                lockBtn.onclick = function() {
                   sessionStorage.removeItem('n81_auth_ok');
                   window.location.reload();
                 };
@@ -536,34 +525,36 @@
             }
           };
         } catch (err) {
-          if (btn) { btn.disabled = false; btn.textContent = '🔓 Ingresar al Sistema'; }
-          if (errBox) { errBox.textContent = err.message; errBox.style.display = 'block'; }
+          btn.disabled = false;
+          btn.textContent = '🔓 Ingresar al Sistema';
+          showError(err.message);
         }
       }
 
-      document.getElementById('n81-login-form').addEventListener('submit', async (e) => {
-        e.preventDefault();
+      function intentarLogin() {
         const pass = document.getElementById('n81-pass-input').value.trim();
-        const errBox = document.getElementById('n81-login-err');
-        const btn = document.getElementById('n81-login-btn');
-        errBox.style.display = 'none';
-        btn.disabled = true;
-        btn.textContent = 'Verificando...';
-
-        const ok = await verifyPassword(pass);
-        if (ok) {
+        if (!pass) {
+          showError('Por favor ingresa la clave de acceso.');
+          return;
+        }
+        if (pass === CLAVE_VALIDA) {
           sessionStorage.setItem('n81_auth_ok', '1');
-          await bootApplication();
+          abrirSistema();
         } else {
-          btn.disabled = false;
-          btn.textContent = '🔓 Ingresar al Sistema';
-          errBox.textContent = 'Clave incorrecta. Inténtalo nuevamente.';
-          errBox.style.display = 'block';
+          showError('Clave incorrecta. Verifica mayúsculas y símbolos.');
+        }
+      }
+
+      document.getElementById('n81-login-btn').addEventListener('click', intentarLogin);
+      document.getElementById('n81-pass-input').addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          intentarLogin();
         }
       });
 
       if (sessionStorage.getItem('n81_auth_ok') === '1') {
-        bootApplication();
+        abrirSistema();
       }
     })();
   </script>
