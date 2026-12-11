@@ -21,7 +21,7 @@ if (!fs.existsSync(CACHE_DIR)) fs.mkdirSync(CACHE_DIR, { recursive: true });
 if (!fs.existsSync(EVIDENCIAS_DIR)) fs.mkdirSync(EVIDENCIAS_DIR, { recursive: true });
 
 // =========================================================================
-// 1. SEGURIDAD (CLAVE DE ACCESO) Y PING RÁPIDO
+// 1. SEGURIDAD Y PING RÁPIDO
 // =========================================================================
 app.get('/api/ping', (req, res) => {
   res.json({ ok: true, status: 'ready' });
@@ -304,7 +304,7 @@ async function consultarOfacReal(payload) {
     const driveInfo = await uploadOrderedToDrive(buffer, ev.fileName, 'image/png', ev);
     return {
       ok: true, fuente: 'OFAC (US Treasury)', coincidencia: coincidencias > 0,
-      resumen: coincidencias > 0 ? 'Coincidencia detectada en OFAC' : 'Sin resultados en portal OFAC',
+      resumen: coincidencias > 0 ? 'Coincidencia detectada en lista SDN OFAC' : 'Sin resultados en portal OFAC',
       imagenBase64: buffer.toString('base64'), rutaArchivo: driveInfo ? driveInfo.webViewLink : ev.relPath, fechaConsulta: ev.fechaHora
     };
   } finally { await browser.close(); }
@@ -344,7 +344,7 @@ async function consultarInterpolReal(payload) {
     const driveInfo = await uploadOrderedToDrive(buffer, ev.fileName, 'image/png', ev);
     return {
       ok: true, fuente: 'INTERPOL (Notificaciones Rojas)', coincidencia: total > 0,
-      resumen: total > 0 ? `Coincidencia INTERPOL (${total})` : '0 resultados en INTERPOL',
+      resumen: total > 0 ? `Coincidencia INTERPOL (${total} notificación roja)` : '0 resultados en INTERPOL',
       imagenBase64: buffer.toString('base64'), rutaArchivo: driveInfo ? driveInfo.webViewLink : ev.relPath, fechaConsulta: ev.fechaHora
     };
   } finally { await browser.close(); }
@@ -374,7 +374,7 @@ async function consultarUafeOnuReal(payload) {
     const driveInfo = await uploadOrderedToDrive(buffer, ev.fileName, 'image/png', ev);
     return {
       ok: true, fuente: 'UAFE / ONU (Lista Consolidada)', coincidencia,
-      resumen: coincidencia ? 'Coincidencia en Lista ONU/UAFE' : 'Sin resultados en Lista ONU-UAFE',
+      resumen: coincidencia ? 'Coincidencia en Lista Consolidada ONU/UAFE' : 'Sin resultados en Lista ONU-UAFE',
       imagenBase64: buffer.toString('base64'), rutaArchivo: driveInfo ? driveInfo.webViewLink : ev.relPath, fechaConsulta: ev.fechaHora
     };
   } finally { await browser.close(); }
@@ -426,7 +426,7 @@ async function consultarFiscaliaReal(payload) {
     const driveInfo = await uploadOrderedToDrive(buffer, ev.fileName, 'image/png', ev);
     return {
       ok: true, fuente: 'FISCALÍA GENERAL DEL ESTADO', coincidencia: conResultados,
-      resumen: conResultados ? 'Registros detectados en Fiscalía' : `Sin resultados en Fiscalía (${queryTerm})`,
+      resumen: conResultados ? `Noticias del delito detectadas en Fiscalía (${queryTerm})` : `Sin noticias del delito en Fiscalía (${queryTerm})`,
       imagenBase64: buffer.toString('base64'), rutaArchivo: driveInfo ? driveInfo.webViewLink : ev.relPath, fechaConsulta: ev.fechaHora
     };
   } finally { await browser.close(); }
@@ -475,7 +475,7 @@ async function consultarFuncionJudicialReal(payload) {
     const driveInfo = await uploadOrderedToDrive(buffer, ev.fileName, 'image/png', ev);
     return {
       ok: true, fuente: 'FUNCIÓN JUDICIAL (eSATJE)', coincidencia: conCausas,
-      resumen: conCausas ? 'Procesos judiciales detectados' : `Sin procesos en eSATJE (${queryTerm})`,
+      resumen: conCausas ? `Procesos judiciales detectados en eSATJE (${queryTerm})` : `Sin procesos judiciales en eSATJE (${queryTerm})`,
       imagenBase64: buffer.toString('base64'), rutaArchivo: driveInfo ? driveInfo.webViewLink : ev.relPath, fechaConsulta: ev.fechaHora
     };
   } finally { await browser.close(); }
@@ -498,7 +498,7 @@ app.post('/api/consultar/sentenciados', async (req, res) => {
 });
 
 // =========================================================================
-// 4. GENERACIÓN DE PDF POR CLIENTE CON CAPTURAS ORIGINALES Y DATOS UAFE
+// 4. ANÁLISIS DE RIESGO PLA/FT, PROCESOS, PEP Y DICTAMEN ROS (UAFE)
 // =========================================================================
 function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({
@@ -506,21 +506,35 @@ function escapeHtml(s) {
   }[c]));
 }
 
-function calcularMatrizRiesgo({ resultados = {}, esPep = false, cuantia = 0, tipoActo = '' }) {
+function analizarCumplimientoPersona({ nombre = '', cedula = '', tramite = '', tipoActo = '', cuantia = 0, esPep = false, origenFondos = '', resultados = {} }) {
   let puntaje = 10;
   const factores = [];
-  const alertas = Object.values(resultados || {}).filter((f) => f && f.coincidencia);
 
-  if (alertas.length > 0) {
-    puntaje += 70;
-    factores.push(`Coincidencia en ${alertas.length} fuente(s) oficial(es) (+70 pts)`);
-  } else {
+  const listasInternacionales = ['OFAC', 'INTERPOL', 'UAFE'].filter((k) => resultados[k]?.coincidencia);
+  const procesosLocales = ['FISCALIA', 'SENTENCIADOS'].filter((k) => resultados[k]?.coincidencia);
+  const tieneProcesos = procesosLocales.length > 0;
+  const tieneListas = listasInternacionales.length > 0;
+
+  // Detección de indicios de cargo público / PEP en nombre o resultados
+  const pepIndicador = !!esPep || /MINISTERIO|MUNICIPIO|GAD|PREFECTURA|ASAMBLEA|CORTE|CONSEJO DE LA JUDICATURA|CONTRALORIA|FISCALIA|GOBERNACION/i.test(nombre);
+
+  if (tieneListas) {
+    puntaje += 80;
+    factores.push(`Coincidencia en listas restrictivas internacionales (${listasInternacionales.join(', ')}) (+80 pts)`);
+  }
+
+  if (tieneProcesos) {
+    puntaje += 55;
+    factores.push(`Registros/procesos detectados en ${procesosLocales.join(' y ')} (+55 pts)`);
+  }
+
+  if (!tieneListas && !tieneProcesos) {
     factores.push('0 coincidencias en OFAC, INTERPOL, ONU/UAFE, Fiscalía y Función Judicial (+0 pts)');
   }
 
-  if (esPep) {
+  if (pepIndicador) {
     puntaje += 35;
-    factores.push('Compareciente catalogado como PEP (+35 pts)');
+    factores.push('Compareciente catalogado o vinculado como PEP (Debida Diligencia Ampliada) (+35 pts)');
   }
 
   const monto = Number(cuantia) || 0;
@@ -529,7 +543,7 @@ function calcularMatrizRiesgo({ resultados = {}, esPep = false, cuantia = 0, tip
     factores.push(`Cuantía elevada: USD ${monto.toLocaleString('es-EC')} (+20 pts)`);
   } else if (monto >= 10000) {
     puntaje += 10;
-    factores.push(`Cuantía umbral UAFE (RESU): USD ${monto.toLocaleString('es-EC')} (+10 pts)`);
+    factores.push(`Cuantía umbral RESU UAFE (≥ USD 10.000): USD ${monto.toLocaleString('es-EC')} (+10 pts)`);
   } else {
     factores.push(`Cuantía ordinaria: USD ${monto.toLocaleString('es-EC')} (+0 pts)`);
   }
@@ -538,6 +552,14 @@ function calcularMatrizRiesgo({ resultados = {}, esPep = false, cuantia = 0, tip
     puntaje += 5;
     factores.push(`Acto notarial evaluado: ${tipoActo} (+5 pts)`);
   }
+
+  const origenInjustificado = !origenFondos || /NO JUSTIFICA|DESCONOCID|SIN RESPALDO|EFECTIVO SIN ORIGEN/i.test(origenFondos);
+  if (origenInjustificado && monto >= 10000) {
+    puntaje += 25;
+    factores.push('Origen lícito de fondos no justificado en operación ≥ USD 10.000 (+25 pts)');
+  }
+
+  puntaje = Math.min(puntaje, 100);
 
   let nivel = 'BAJO';
   let color = '#047857';
@@ -548,17 +570,42 @@ function calcularMatrizRiesgo({ resultados = {}, esPep = false, cuantia = 0, tip
     nivel = 'ALTO';
     color = '#B91C1C';
     bg = '#FEF2F2';
-    recomendacion = 'REQUIERE DEBIDA DILIGENCIA AMPLIADA. Escalar al Oficial de Cumplimiento y evaluar ROS.';
+    recomendacion = 'REQUIERE DEBIDA DILIGENCIA AMPLIADA Y EVALUACIÓN INMEDIATA DE REPORTE ROS EN SISLA UAFE.';
   } else if (puntaje >= 30) {
     nivel = 'MEDIO';
     color = '#B45309';
     bg = '#FFFBEB';
-    recomendacion = 'Aplicar Debida Diligencia Reforzada y respaldar origen lícito de fondos.';
+    recomendacion = 'Aplicar Debida Diligencia Reforzada, documentar respaldo financiero y monitorear operación.';
   }
 
-  return { puntaje, nivel, color, bg, factores, recomendacion };
+  const requiereRos = tieneListas || tieneProcesos || (pepIndicador && monto >= 50000) || (origenInjustificado && monto >= 10000);
+  const motivoRos = requiereRos
+    ? `Se recomienda generar Reporte de Operaciones Inusuales e Injustificadas (ROS) en el portal SISLA de la UAFE dentro de los 4 días hábiles siguientes, debido a: ${factores.filter(f => !f.includes('+0 pts')).join('; ')}.`
+    : 'No se configuran causales de reporte ROS.';
+
+  const datosRos = requiereRos
+    ? `Sujeto: ${nombre} | ID: ${cedula || 'N/A'} | Trámite: ${tramite || 'N/A'} | Acto: ${tipoActo} | Cuantía: USD ${monto.toLocaleString('es-EC')} | PEP: ${pepIndicador ? 'SÍ' : 'NO'} | Alertas: ${[...listasInternacionales, ...procesosLocales].join(', ') || 'Inusualidad financiera'}`
+    : '';
+
+  return {
+    puntaje,
+    nivel,
+    color,
+    bg,
+    factores,
+    recomendacion,
+    tieneProcesos,
+    tieneListas,
+    esPep: pepIndicador,
+    requiereRos,
+    motivoRos,
+    datosRos
+  };
 }
 
+// =========================================================================
+// 5. GENERACIÓN DE PDF POR CLIENTE CON CAPTURAS ORIGINALES Y DATOS UAFE/ROS
+// =========================================================================
 async function generarPdfConsolidado(payload, resultados) {
   const {
     nombre = '',
@@ -573,7 +620,7 @@ async function generarPdfConsolidado(payload, resultados) {
   } = payload;
 
   const evPdf = buildEvidenceMeta('0_EXPEDIENTE_DD', payload, 'pdf');
-  const riesgo = calcularMatrizRiesgo({ resultados, esPep, cuantia, tipoActo });
+  const riesgo = analizarCumplimientoPersona({ nombre, cedula, tramite, tipoActo, cuantia, esPep, origenFondos, resultados });
   const listaFuentes = Object.entries(resultados || {});
 
   const browser = await launchBrowser();
@@ -601,12 +648,13 @@ async function generarPdfConsolidado(payload, resultados) {
         @page { size: A4; margin: 12mm; }
         body { font-family: Arial, Helvetica, sans-serif; color: #111827; margin: 0; font-size: 11.5px; }
         .top-bar { background: #0F4C81; color: #FFF; padding: 14px 18px; border-radius: 6px; margin-bottom: 14px; }
-        .top-bar h1 { margin: 0; font-size: 16px; }
+        .top-bar h1 { margin: 0; font-size: 15.5px; }
         .top-bar p { margin: 4px 0 0; font-size: 11px; opacity: 0.9; }
-        .section-title { font-size: 12.5px; font-weight: 700; color: #0F4C81; border-bottom: 2px solid #0F4C81; padding-bottom: 3px; margin: 14px 0 8px; text-transform: uppercase; }
+        .section-title { font-size: 12px; font-weight: 700; color: #0F4C81; border-bottom: 2px solid #0F4C81; padding-bottom: 3px; margin: 13px 0 8px; text-transform: uppercase; }
         .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; background: #F8FAFC; border: 1px solid #CBD5E1; padding: 10px; border-radius: 6px; }
-        .risk-card { background: ${riesgo.bg}; border: 2px solid ${riesgo.color}; border-radius: 6px; padding: 12px; margin-top: 8px; }
-        .risk-badge { font-size: 15px; font-weight: 700; color: ${riesgo.color}; margin-bottom: 5px; }
+        .risk-card { background: ${riesgo.bg}; border: 2px solid ${riesgo.color}; border-radius: 6px; padding: 11px; margin-top: 8px; }
+        .risk-badge { font-size: 14.5px; font-weight: 700; color: ${riesgo.color}; margin-bottom: 5px; }
+        .ros-card { background: ${riesgo.requiereRos ? '#FEF2F2' : '#F8FAFC'}; border: 1.5px solid ${riesgo.requiereRos ? '#DC2626' : '#94A3B8'}; border-radius: 6px; padding: 10px; margin-top: 8px; }
         table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 11px; }
         th, td { border: 1px solid #CBD5E1; padding: 6px 8px; text-align: left; }
         th { background: #E2E8F0; }
@@ -616,7 +664,7 @@ async function generarPdfConsolidado(payload, resultados) {
         .anexo-header { background: #0F4C81; color: #FFF; padding: 7px 10px; border-radius: 4px; display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 6px; }
         .img-box { border: 1px solid #94A3B8; padding: 2px; background: #FFF; text-align: center; }
         .img-box img { max-width: 100%; max-height: 242mm; object-fit: contain; }
-        .firmas { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 32px; text-align: center; }
+        .firmas { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; margin-top: 28px; text-align: center; }
         .linea-firma { border-top: 1px solid #334155; padding-top: 5px; font-size: 10.5px; }
       </style>
     </head>
@@ -633,21 +681,28 @@ async function generarPdfConsolidado(payload, resultados) {
         <div><strong>N° Protocolo / Libro:</strong> ${escapeHtml(tramite || 'N/A')} (${escapeHtml(libro || 'PRO')})</div>
         <div><strong>Acto Notarial:</strong> ${escapeHtml(tipoActo)}</div>
         <div><strong>Avalúo / Cuantía:</strong> USD ${Number(cuantia || 0).toLocaleString('es-EC')}</div>
-        <div><strong>Condición PEP:</strong> ${esPep ? 'SÍ (Persona Expuesta Políticamente)' : 'NO'}</div>
+        <div><strong>Condición PEP:</strong> ${riesgo.esPep ? 'SÍ (Persona Expuesta Políticamente)' : 'NO'}</div>
         <div><strong>Origen Lícito Fondos:</strong> ${escapeHtml(origenFondos)}</div>
         <div><strong>Beneficiario Final:</strong> ${escapeHtml(beneficiarioFinal)}</div>
       </div>
 
-      <div class="section-title">2. Evaluación de Riesgo PLA/FT</div>
+      <div class="section-title">2. Evaluación de Riesgo, Procesos y Dictamen ROS</div>
       <div class="risk-card">
         <div class="risk-badge">NIVEL DE RIESGO: ${riesgo.nivel} (${riesgo.puntaje} / 100 pts)</div>
-        <p style="margin:4px 0;"><strong>Dictamen:</strong> ${escapeHtml(riesgo.recomendacion)}</p>
+        <p style="margin:4px 0;"><strong>Procesos Judiciales / Fiscalía:</strong> ${riesgo.tieneProcesos ? 'CON REGISTROS DETECTADOS' : 'SIN PROCESOS REGISTRADOS'}</p>
+        <p style="margin:4px 0;"><strong>Dictamen Cumplimiento:</strong> ${escapeHtml(riesgo.recomendacion)}</p>
         <ul style="margin:4px 0 0 16px;padding:0;">
           ${riesgo.factores.map((f) => `<li>${escapeHtml(f)}</li>`).join('')}
         </ul>
       </div>
 
-      <div class="section-title">3. Resumen de Verificación en Portales Oficiales</div>
+      <div class="ros-card">
+        <strong>Evaluación Reporte ROS (SISLA UAFE):</strong> ${riesgo.requiereRos ? '<span class="alert-txt">APLICA REPORTE ROS</span>' : '<span class="ok-txt">NO APLICA ROS</span>'}
+        <p style="margin:4px 0 0;">${escapeHtml(riesgo.motivoRos)}</p>
+        ${riesgo.datosRos ? `<p style="margin:6px 0 0;font-family:monospace;font-size:10px;background:#FFF;padding:5px;border:1px solid #FCA5A5;">${escapeHtml(riesgo.datosRos)}</p>` : ''}
+      </div>
+
+      <div class="section-title">3. Resumen de Verificación en Portales Oficiales (Anexos con Capturas)</div>
       <table>
         <thead><tr><th>Fuente Oficial</th><th>Resultado</th><th>Detalle</th><th>Fecha/Hora</th></tr></thead>
         <tbody>
@@ -723,6 +778,17 @@ app.post('/api/consultar/todas', async (req, res) => {
     }
   });
 
+  const analisis = analizarCumplimientoPersona({
+    nombre: payload.nombre,
+    cedula: payload.cedula,
+    tramite: payload.tramite,
+    tipoActo: payload.tipoActo,
+    cuantia: payload.cuantia,
+    esPep: payload.esPep,
+    origenFondos: payload.origenFondos,
+    resultados
+  });
+
   let pdfConsolidado = null;
   try {
     pdfConsolidado = await generarPdfConsolidado(payload, resultados);
@@ -730,7 +796,7 @@ app.post('/api/consultar/todas', async (req, res) => {
     console.error('Error PDF consolidado:', e.message);
   }
 
-  res.json({ ok: true, resultados, pdfConsolidado });
+  res.json({ ok: true, resultados, analisis, pdfConsolidado });
 });
 
 app.listen(PORT, () => {
