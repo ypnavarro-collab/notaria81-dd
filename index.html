@@ -736,7 +736,103 @@
                 } catch (e) {}
               }, 300);
             }
+            // ===== PEGAR justo ANTES de la línea:  pullFromDriveOnLoad(); =====
 
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function waitFor(fn, timeout = 8000, step = 150) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeout) {
+    try { const v = fn(); if (v) return v; } catch (e) {}
+    await sleep(step);
+  }
+  return null;
+}
+
+function clickByText(root, regex, selector = 'button, a, li, div, span, [onclick]') {
+  const els = Array.from(root.querySelectorAll(selector))
+    .filter(e => regex.test((e.textContent || '').trim()) && (e.textContent || '').trim().length < 80);
+  const el = els.find(e => e.matches('button, a, [onclick]')) || els[0];
+  if (el) { el.click(); return true; }
+  return false;
+}
+
+async function irATramitesUrgentes() {
+  // 1) Entrar al módulo 2
+  const m2 = doc.getElementById('m2-container');
+  if (!m2 || m2.offsetParent === null) {
+    const nav = doc.querySelector('[data-mod="2"], [data-m="2"], [data-module="2"], [data-tab="2"], [onclick*="m2"], [onclick*="mod(2"]')
+      || Array.from(doc.querySelectorAll('nav *, .tabs *, .sidebar *, header *'))
+           .find(e => /m[óo]dulo\s*2|^\s*2\b/i.test(e.textContent || '') && e.children.length < 3);
+    if (nav) nav.click();
+    await waitFor(() => doc.getElementById('m2-container') && doc.getElementById('m2-container').offsetParent !== null);
+  }
+  // 2) Entrar a "Trámites urgentes"
+  const cont = doc.getElementById('m2-container');
+  if (!cont) return false;
+  await sleep(300);
+  return clickByText(cont, /tr[áa]mites?\s+urgentes?|urgentes?/i);
+}
+
+async function extraerIntervinientesUrgentes() {
+  const resultado = {};
+  const ok = await irATramitesUrgentes();
+  if (!ok) { console.warn('No se encontró "Trámites urgentes"'); return resultado; }
+
+  const getRows = () => Array.from(doc.querySelectorAll('#m2-container table tbody tr'));
+  await waitFor(() => getRows().length > 0);
+  const total = getRows().length;
+
+  for (let i = 0; i < total; i++) {
+    const rows = getRows();
+    const tr = rows[i];
+    if (!tr) break;
+    const protocolo = (tr.querySelector('td')?.textContent || '').trim().split('\n')[0].replace(/UMBRAL.*$/i, '').trim();
+
+    // Seleccionar el protocolo
+    const btn = tr.querySelector('td:last-child button');
+    if (btn) btn.click(); else tr.click();
+
+    const panel = await waitFor(() => doc.getElementById('m2-detail-panel'));
+    if (!panel) continue;
+    await sleep(500);
+
+    const db = getAppDatabase();
+    const actoObj = db?.data?.actos?.find(a => {
+      const na = String(a.numeroActo || '').replace(/\s+/g, '');
+      return na && (na === protocolo.replace(/\s+/g, '') || protocolo.replace(/\s+/g, '').includes(na));
+    }) || null;
+
+    const ivs = extractIntervinientes(panel, actoObj);
+    resultado[protocolo] = ivs.map(x => ({ nombre: x.nombre, id: x.id, rol: x.rol }));
+
+    // Volver a la lista y reingresar a urgentes
+    const back = doc.getElementById('n81-btn-volver-lista') || doc.getElementById('m2-btn-back-bucket');
+    if (back) back.click();
+    await sleep(400);
+    if (!getRows().length) { await irATramitesUrgentes(); await waitFor(() => getRows().length > 0); }
+  }
+
+  win.__n81_intervinientes = resultado;
+  console.table(Object.entries(resultado).map(([p, l]) => ({ protocolo: p, intervinientes: l.map(x => x.nombre).join(' | ') })));
+  return resultado;
+}
+
+// Botón flotante para ejecutar la extracción
+(function () {
+  const b = doc.createElement('button');
+  b.type = 'button';
+  b.textContent = '📋 Extraer intervinientes (Urgentes)';
+  b.style.cssText = 'position:fixed;bottom:12px;right:12px;z-index:99999;padding:8px 12px;border-radius:6px;font-size:12px;font-weight:700;background:#0F4C81;color:#fff;border:none;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.2);';
+  b.onclick = async () => {
+    b.disabled = true; b.textContent = '⏳ Extrayendo...';
+    const r = await extraerIntervinientesUrgentes();
+    const txt = Object.entries(r).map(([p, l]) => p + '\n' + l.map(x => '  - ' + x.nombre + (x.id ? ' (' + x.id + ')' : '')).join('\n')).join('\n\n');
+    try { await win.navigator.clipboard.writeText(txt); } catch (e) {}
+    b.disabled = false; b.textContent = '✓ Listo (copiado) · Repetir';
+  };
+  doc.body.appendChild(b);
+})();
             pullFromDriveOnLoad();
             const m2 = doc.getElementById('m2-container');
             if (m2) {
