@@ -84,10 +84,8 @@
         window.history.replaceState({}, document.title, window.location.pathname);
       }
 
-      // Despertar servidor Render preventivamente
       fetch(RENDER_API + '/api/ping', { mode: 'cors' }).catch(function() {});
 
-      // Lógica del ojito para ver/ocultar clave
       const passInput = document.getElementById('n81-pass-input');
       const eyeBtn = document.getElementById('n81-toggle-eye');
       eyeBtn.addEventListener('click', function() {
@@ -298,7 +296,6 @@
               const firstCard = m2.querySelector('.card');
               if (!firstCard) return;
 
-              // 1) Cabecera: PROTOCOLOS en grande + Año/Mes/Volver pequeños
               const topHeader = firstCard.querySelector('.card-h');
               if (topHeader) {
                 const libroSel = doc.getElementById('m2-libro');
@@ -328,7 +325,6 @@
               const detailPanel = doc.getElementById('m2-detail-panel');
               const appDb = getAppDatabase();
 
-              // 2) Lista de protocolos: N° de Protocolo + Avalúo en rojo + Badge Umbral UAFE
               if (!detailPanel) {
                 const table = firstCard.querySelector('table');
                 if (table && !table.dataset.n81ProtocolList) {
@@ -355,7 +351,6 @@
                 return;
               }
 
-              // 3) Dentro de un protocolo: Intervinientes uno abajo de otro + Requisitos UAFE + Consultar Todos
               const tblWrap = firstCard.querySelector('.tbl-wrap');
               if (tblWrap) tblWrap.style.display = 'none';
 
@@ -408,7 +403,6 @@
               stack.id = 'n81-intervinientes-stack';
               stack.style.cssText = 'display:flex;flex-direction:column;gap:10px;margin-top:6px;';
 
-              // Barra rápida de portales oficiales UAFE / Control Ecuador
               const quickLinks = doc.createElement('div');
               quickLinks.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;font-size:11px;';
               quickLinks.innerHTML = '<strong style="color:#0F4C81;margin-right:4px;">Portales UAFE/Control:</strong>' +
@@ -487,7 +481,6 @@
                 const inpOrigen = drawer.querySelector('.n81-uafe-origen');
                 const inpBenef = drawer.querySelector('.n81-uafe-benef');
 
-                // Guardar cambios UAFE automáticamente
                 [selPep, inpOrigen, inpBenef].forEach(el => {
                   el.addEventListener('change', () => {
                     savePersonUafeData(cid, cname, {
