@@ -428,9 +428,14 @@
 
               const tituloRaw = detailPanel.querySelector('h3')?.textContent || '';
               const subRaw = detailPanel.querySelector('.note')?.textContent || '';
-              const numeroProtocolo = tituloRaw.replace(/Trámite/i, '').replace(/Protocolo/i, '').trim();
+              let numeroProtocolo = detailPanel.dataset.n81Proto || '';
+              if (!numeroProtocolo) {
+                const m = (tituloRaw + ' ' + detailPanel.textContent).match(/\d{8,}P\d+/);
+                numeroProtocolo = m ? m[0] : tituloRaw.replace(/Trámite/i, '').replace(/Protocolo/i, '').trim();
+                if (numeroProtocolo) detailPanel.dataset.n81Proto = numeroProtocolo;
+              }
               const cleanProto = numeroProtocolo.replace(/\s+/g, '');
-
+  
               const actoObj = appDb?.data?.actos?.find(a => {
                 const na = String(a.numeroActo || '').trim();
                 return na === numeroProtocolo || na.replace(/\s+/g, '') === cleanProto || numeroProtocolo.includes(na);
