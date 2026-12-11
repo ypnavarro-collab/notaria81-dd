@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <title>Notaría 81 · Acceso Seguro PLA/FT</title>
+  <title>Notaría 81 · Sistema Integral PLA/FT & UAFE</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <style>
     * { box-sizing: border-box; }
@@ -13,8 +13,8 @@
       background: radial-gradient(circle at top right, #1E3A8A, #0F172A 65%);
     }
     .login-card {
-      width: 100%; max-width: 390px; background: #FFFFFF; border-radius: 12px;
-      padding: 28px 26px; box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45);
+      width: 100%; max-width: 400px; background: #FFFFFF; border-radius: 14px;
+      padding: 30px 28px; box-shadow: 0 24px 50px rgba(0, 0, 0, 0.45);
     }
     .login-badge {
       display: inline-block; background: #EFF6FF; color: #0F4C81; font-size: 11px;
@@ -24,13 +24,20 @@
     .login-card h1 { margin: 0 0 6px; font-size: 21px; color: #111827; }
     .login-card p { margin: 0 0 20px; font-size: 13px; color: #4B5563; line-height: 1.4; }
     .login-label { display: block; font-size: 11.5px; font-weight: 700; color: #374151; margin-bottom: 6px; text-transform: uppercase; }
+    .pass-wrap { position: relative; display: flex; align-items: center; }
     .login-input {
-      width: 100%; padding: 11px 13px; font-size: 15px; border: 1.5px solid #CBD5E1;
+      width: 100%; padding: 11px 44px 11px 13px; font-size: 15px; border: 1.5px solid #CBD5E1;
       border-radius: 8px; outline: none; transition: border-color .15s;
     }
     .login-input:focus { border-color: #0F4C81; }
+    .toggle-eye {
+      position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+      background: transparent; border: none; cursor: pointer; padding: 5px 7px;
+      font-size: 17px; color: #4B5563; border-radius: 6px; line-height: 1;
+    }
+    .toggle-eye:hover { background: #F1F5F9; color: #0F4C81; }
     .login-btn {
-      width: 100%; margin-top: 14px; padding: 12px; font-size: 14.5px; font-weight: 700;
+      width: 100%; margin-top: 15px; padding: 12px; font-size: 14.5px; font-weight: 700;
       color: #FFFFFF; background: #0F4C81; border: none; border-radius: 8px; cursor: pointer;
     }
     .login-btn:hover { background: #0B3A63; }
@@ -50,16 +57,19 @@
   <div id="n81-login-screen">
     <div class="login-card">
       <span class="login-badge">Notaría 81 · Guayaquil</span>
-      <h1>Sistema Prevención PLA/FT</h1>
-      <p>Ingresa tu clave institucional para acceder a los libros, matrices y expedientes de Debida Diligencia.</p>
+      <h1>Prevención PLA/FT & UAFE</h1>
+      <p>Ingresa tu clave institucional para gestionar protocolos, matrices de riesgo y expedientes de Debida Diligencia.</p>
 
       <label class="login-label" for="n81-pass-input">Clave de Acceso</label>
-      <input id="n81-pass-input" class="login-input" type="password" placeholder="Ingresa tu clave" autocomplete="current-password" autofocus>
+      <div class="pass-wrap">
+        <input id="n81-pass-input" class="login-input" type="password" placeholder="Escribe tu clave" autocomplete="current-password" autofocus>
+        <button type="button" id="n81-toggle-eye" class="toggle-eye" title="Mostrar u ocultar clave" aria-label="Mostrar u ocultar clave">👁️</button>
+      </div>
 
       <button type="button" id="n81-login-btn" class="login-btn">🔓 Ingresar al Sistema</button>
       <div id="n81-login-err" class="login-err"></div>
 
-      <div class="login-foot">Conexión cifrada · Respaldo automático en Google Drive</div>
+      <div class="login-foot">Cumplimiento UAFE · Respaldo cifrado en Google Drive</div>
     </div>
   </div>
 
@@ -68,15 +78,24 @@
   <script>
     (function() {
       const RENDER_API = 'https://notaria81-dd.onrender.com';
-      const CLAVE_VALIDA = 'Notaria81*2026';
+      const CLAVE_VALIDA = 'N81Guayaquil#2026';
 
-      // Limpiar el "?" de la URL si quedó de antes
       if (window.location.search) {
         window.history.replaceState({}, document.title, window.location.pathname);
       }
 
-      // Despertar servidor Render en segundo plano
+      // Despertar servidor Render preventivamente
       fetch(RENDER_API + '/api/ping', { mode: 'cors' }).catch(function() {});
+
+      // Lógica del ojito para ver/ocultar clave
+      const passInput = document.getElementById('n81-pass-input');
+      const eyeBtn = document.getElementById('n81-toggle-eye');
+      eyeBtn.addEventListener('click', function() {
+        const isHidden = passInput.type === 'password';
+        passInput.type = isHidden ? 'text' : 'password';
+        eyeBtn.textContent = isHidden ? '🙈' : '👁️';
+        passInput.focus();
+      });
 
       function showError(msg) {
         const errBox = document.getElementById('n81-login-err');
@@ -87,11 +106,11 @@
       async function abrirSistema() {
         const btn = document.getElementById('n81-login-btn');
         btn.disabled = true;
-        btn.textContent = '⏳ Cargando sistema...';
+        btn.textContent = '⏳ Cargando sistema y libros...';
 
         try {
           const resp = await fetch('./Notaria81_PLA_Sistema_Integral_v3_11.html?v=' + Date.now());
-          if (!resp.ok) throw new Error('No se encontró el archivo HTML (' + resp.status + ')');
+          if (!resp.ok) throw new Error('No se pudo cargar Notaria81_PLA_Sistema_Integral_v3_11.html (' + resp.status + ')');
           const rawHtml = await resp.text();
 
           const frame = document.getElementById('n81-app-frame');
@@ -240,7 +259,7 @@
               return null;
             }
 
-            function savePersonStatus(cedula, nombre, nivelRiesgo, pdfInfo) {
+            function savePersonUafeData(cedula, nombre, updates) {
               const found = getAppDatabase();
               if (!found || !Array.isArray(found.data.personas)) return;
               const cid = String(cedula || '').trim().toUpperCase();
@@ -250,10 +269,7 @@
                 (cname && String(x.nombres || '').trim().toUpperCase() === cname)
               );
               if (p) {
-                p.estadoDD = 'COMPLETADA';
-                p.nivelRiesgo = nivelRiesgo || 'BAJO';
-                p.requisitosDD = { id_verificada: true, origen_fondos: true, listas_control: true };
-                if (pdfInfo) p.pdfDDInfo = pdfInfo;
+                Object.assign(p, updates);
                 win.localStorage.setItem(found.key, JSON.stringify(found.data));
               }
             }
@@ -282,6 +298,7 @@
               const firstCard = m2.querySelector('.card');
               if (!firstCard) return;
 
+              // 1) Cabecera: PROTOCOLOS en grande + Año/Mes/Volver pequeños
               const topHeader = firstCard.querySelector('.card-h');
               if (topHeader) {
                 const libroSel = doc.getElementById('m2-libro');
@@ -309,6 +326,9 @@
               }
 
               const detailPanel = doc.getElementById('m2-detail-panel');
+              const appDb = getAppDatabase();
+
+              // 2) Lista de protocolos: N° de Protocolo + Avalúo en rojo + Badge Umbral UAFE
               if (!detailPanel) {
                 const table = firstCard.querySelector('table');
                 if (table && !table.dataset.n81ProtocolList) {
@@ -321,7 +341,13 @@
                       const numProtocolo = tds[0].textContent.trim();
                       const avaluoTxt = tds[2].textContent.trim();
                       const btnOrig = tds[4].querySelector('button');
-                      tr.innerHTML = '<td style="padding:12px 14px;border-bottom:1px solid #E5E7EB;cursor:pointer;"><div style="font-size:15px;font-weight:700;font-family:monospace;color:#111827;">' + numProtocolo + '</div><div style="font-size:11.5px;font-weight:700;color:#DC2626;margin-top:2px;">Avalúo: ' + avaluoTxt + '</div></td><td style="padding:12px 14px;border-bottom:1px solid #E5E7EB;text-align:right;cursor:pointer;"><span style="font-size:12px;font-weight:600;color:#0F4C81;">Abrir →</span></td>';
+                      const actoObj = appDb?.data?.actos?.find(a => String(a.numeroActo).trim() === numProtocolo) || null;
+                      const montoNum = Number(actoObj?.cuantia || 0);
+                      const uafeTag = montoNum >= 10000
+                        ? '<span style="margin-left:8px;padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700;background:#FEF2F2;color:#B91C1C;border:1px solid #FCA5A5;">UMBRAL UAFE ≥ $10K</span>'
+                        : '';
+
+                      tr.innerHTML = '<td style="padding:12px 14px;border-bottom:1px solid #E5E7EB;cursor:pointer;"><div style="font-size:15px;font-weight:700;font-family:monospace;color:#111827;">' + numProtocolo + uafeTag + '</div><div style="font-size:11.5px;font-weight:700;color:#DC2626;margin-top:2px;">Avalúo: ' + avaluoTxt + '</div></td><td style="padding:12px 14px;border-bottom:1px solid #E5E7EB;text-align:right;cursor:pointer;"><span style="font-size:12px;font-weight:700;color:#0F4C81;">Intervinientes →</span></td>';
                       tr.onclick = () => { if (btnOrig) btnOrig.click(); };
                     }
                   });
@@ -329,24 +355,42 @@
                 return;
               }
 
+              // 3) Dentro de un protocolo: Intervinientes uno abajo de otro + Requisitos UAFE + Consultar Todos
               const tblWrap = firstCard.querySelector('.tbl-wrap');
               if (tblWrap) tblWrap.style.display = 'none';
 
               const tituloRaw = detailPanel.querySelector('h3')?.textContent || '';
               const subRaw = detailPanel.querySelector('.note')?.textContent || '';
               const numeroProtocolo = tituloRaw.replace(/Trámite/i, '').trim();
-              const appDb = getAppDatabase();
               const actoObj = appDb?.data?.actos?.find(a => String(a.numeroActo).trim() === numeroProtocolo) || null;
-              const avaluoStr = actoObj ? formatMoney(actoObj.cuantia) : (subRaw.match(/USD\s*[0-9.,]+/i)?.[0] || 'USD 0,00');
+              const cuantiaNum = Number(actoObj?.cuantia || 0);
+              const avaluoStr = actoObj ? formatMoney(cuantiaNum) : (subRaw.match(/USD\s*[0-9.,]+/i)?.[0] || 'USD 0,00');
 
               const detailHeader = detailPanel.querySelector('.card-h');
               if (detailHeader && !detailHeader.dataset.n81ProtoHead) {
                 detailHeader.dataset.n81ProtoHead = '1';
-                detailHeader.innerHTML = '<div><div style="font-size:20px;font-weight:800;font-family:monospace;color:#111827;">' + numeroProtocolo + '</div><div style="font-size:12px;font-weight:700;color:#DC2626;margin-top:2px;">Avalúo: ' + avaluoStr + '</div></div><button type="button" id="n81-btn-volver-lista" class="btn sm ghost" style="font-size:11.5px;padding:5px 10px;">← Otros protocolos</button>';
+                const alertaUafe = cuantiaNum >= 10000
+                  ? '<span style="margin-left:8px;padding:2px 8px;border-radius:4px;font-size:10.5px;font-weight:700;background:#FEF2F2;color:#B91C1C;border:1px solid #FCA5A5;">⚠️ Reportable UAFE (RESU)</span>'
+                  : '';
+                detailHeader.innerHTML = '<div><div style="font-size:20px;font-weight:800;font-family:monospace;color:#111827;">' + numeroProtocolo + alertaUafe + '</div><div style="font-size:12px;font-weight:700;color:#DC2626;margin-top:2px;">Avalúo: ' + avaluoStr + '</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><button type="button" id="n81-btn-consultar-todos" class="btn sm" style="font-size:11.5px;padding:6px 12px;">⚡ Consultar Todos</button><button type="button" id="n81-btn-volver-lista" class="btn sm ghost" style="font-size:11.5px;padding:5px 10px;">← Otros protocolos</button></div>';
+
                 doc.getElementById('n81-btn-volver-lista').onclick = () => {
                   selectedPersonKey = null;
                   const back = doc.getElementById('m2-btn-back-bucket');
                   if (back) back.click();
+                };
+
+                doc.getElementById('n81-btn-consultar-todos').onclick = async () => {
+                  const btnAll = doc.getElementById('n81-btn-consultar-todos');
+                  const btnsIndiv = Array.from(doc.querySelectorAll('.n81-btn-dd'));
+                  if (!btnsIndiv.length) return;
+                  btnAll.disabled = true;
+                  btnAll.textContent = '⏳ Consultando ' + btnsIndiv.length + ' intervinientes...';
+                  for (const b of btnsIndiv) {
+                    if (!b.disabled) await b.click();
+                  }
+                  btnAll.disabled = false;
+                  btnAll.textContent = '⚡ Consultar Todos';
                 };
               }
 
@@ -363,6 +407,16 @@
               const stack = doc.createElement('div');
               stack.id = 'n81-intervinientes-stack';
               stack.style.cssText = 'display:flex;flex-direction:column;gap:10px;margin-top:6px;';
+
+              // Barra rápida de portales oficiales UAFE / Control Ecuador
+              const quickLinks = doc.createElement('div');
+              quickLinks.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;font-size:11px;';
+              quickLinks.innerHTML = '<strong style="color:#0F4C81;margin-right:4px;">Portales UAFE/Control:</strong>' +
+                '<a href="https://sisla.uafe.gob.ec/" target="_blank" rel="noopener" style="padding:3px 8px;background:#EFF6FF;color:#0F4C81;border-radius:4px;text-decoration:none;font-weight:700;">SISLA UAFE ↗</a>' +
+                '<a href="https://srienlinea.sri.gob.ec/sri-en-linea/SriRucWeb/ConsultaRuc/Consultas/consultaRuc" target="_blank" rel="noopener" style="padding:3px 8px;background:#EFF6FF;color:#0F4C81;border-radius:4px;text-decoration:none;font-weight:700;">SRI RUC ↗</a>' +
+                '<a href="https://procesosjudiciales.funcionjudicial.gob.ec/busqueda-filtros" target="_blank" rel="noopener" style="padding:3px 8px;background:#EFF6FF;color:#0F4C81;border-radius:4px;text-decoration:none;font-weight:700;">Función Judicial ↗</a>' +
+                '<a href="https://www.fiscalia.gob.ec/consulta-de-noticias-del-delito/" target="_blank" rel="noopener" style="padding:3px 8px;background:#EFF6FF;color:#0F4C81;border-radius:4px;text-decoration:none;font-weight:700;">Fiscalía ↗</a>';
+              stack.appendChild(quickLinks);
 
               const intervinientes = actoObj?.intervinientes || [];
               const personasList = appDb?.data?.personas || [];
@@ -383,11 +437,40 @@
                 const nameBtn = doc.createElement('button');
                 nameBtn.type = 'button';
                 nameBtn.style.cssText = 'width:100%;display:flex;justify-content:space-between;align-items:center;padding:13px 16px;background:' + (isExpanded ? '#EFF6FF' : '#FFFFFF') + ';border:none;cursor:pointer;text-align:left;gap:10px;';
-                nameBtn.innerHTML = '<span style="font-size:14.5px;font-weight:700;color:#111827;">' + (cname || 'SIN NOMBRE') + '</span><span style="display:flex;align-items:center;gap:8px;"><span class="n81-row-semaforo">' + getSemaforoHtml(nivelRiesgo, isDone) + '</span><span style="font-size:12px;color:#6B7280;">' + (isExpanded ? '▲' : '▼') + '</span></span>';
+                nameBtn.innerHTML = '<div><div style="font-size:14.5px;font-weight:700;color:#111827;">' + (cname || 'SIN NOMBRE') + '</div><div style="font-size:11.5px;font-family:monospace;color:#6B7280;margin-top:2px;">ID: ' + (cid || 'SIN CÉDULA/RUC') + (iv.rol ? ' · ' + iv.rol : '') + '</div></div><span style="display:flex;align-items:center;gap:8px;"><span class="n81-row-semaforo">' + getSemaforoHtml(nivelRiesgo, isDone) + '</span><span style="font-size:12px;color:#6B7280;">' + (isExpanded ? '▲' : '▼') + '</span></span>';
 
                 const drawer = doc.createElement('div');
                 drawer.style.cssText = 'display:' + (isExpanded ? 'flex' : 'none') + ';flex-direction:column;gap:12px;padding:14px 16px;border-top:1px solid #E5E7EB;background:#F9FAFB;';
-                drawer.innerHTML = '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;"><div><div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#6B7280;">Número de Cédula / RUC</div><div style="font-size:16px;font-weight:800;font-family:monospace;color:#0F4C81;margin-top:2px;">' + (cid || 'NO REGISTRADA') + '</div></div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;"><button type="button" class="btn n81-btn-dd">' + (isDone ? '↻ Volver a consultar DD' : '🔍 Realizar Debida Diligencia') + '</button><button type="button" class="btn ok n81-btn-pdf" style="display:' + (isDone ? 'inline-flex' : 'none') + ';">📄 Descargar PDF</button><button type="button" class="btn ghost n81-btn-print" style="display:' + (isDone ? 'inline-flex' : 'none') + ';">🖨️ Imprimir</button></div></div><div class="n81-drawer-msg note" style="font-weight:600;color:#047857;display:' + (isDone ? 'block' : 'none') + ';">✓ Debida diligencia lista y archivada en Google Drive.</div>';
+                drawer.innerHTML = `
+                  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;background:#FFFFFF;padding:10px 12px;border:1px solid #E5E7EB;border-radius:6px;">
+                    <div>
+                      <div style="font-size:10px;font-weight:700;text-transform:uppercase;color:#6B7280;">Cédula / RUC</div>
+                      <div style="font-size:15px;font-weight:800;font-family:monospace;color:#0F4C81;margin-top:2px;">${cid || 'NO REGISTRADA'}</div>
+                    </div>
+                    <div>
+                      <label style="font-size:10px;font-weight:700;text-transform:uppercase;color:#6B7280;display:block;">¿Es PEP (UAFE)?</label>
+                      <select class="n81-uafe-pep" style="width:100%;padding:4px 6px;font-size:12px;border:1px solid #CBD5E1;border-radius:5px;margin-top:2px;">
+                        <option value="no" ${!personDb.esPep ? 'selected' : ''}>No es PEP</option>
+                        <option value="si" ${personDb.esPep ? 'selected' : ''}>Sí es PEP (Riesgo Ampliado)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label style="font-size:10px;font-weight:700;text-transform:uppercase;color:#6B7280;display:block;">Origen Lícito Fondos</label>
+                      <input type="text" class="n81-uafe-origen" value="${personDb.origenFondos || 'Ahorros / Actividad económica lícita'}" style="width:100%;padding:4px 7px;font-size:12px;border:1px solid #CBD5E1;border-radius:5px;margin-top:2px;">
+                    </div>
+                    <div>
+                      <label style="font-size:10px;font-weight:700;text-transform:uppercase;color:#6B7280;display:block;">Beneficiario Final</label>
+                      <input type="text" class="n81-uafe-benef" value="${personDb.beneficiarioFinal || 'El mismo compareciente'}" style="width:100%;padding:4px 7px;font-size:12px;border:1px solid #CBD5E1;border-radius:5px;margin-top:2px;">
+                    </div>
+                  </div>
+
+                  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                    <button type="button" class="btn n81-btn-dd">${isDone ? '↻ Volver a consultar DD' : '🔍 Realizar Debida Diligencia'}</button>
+                    <button type="button" class="btn ok n81-btn-pdf" style="display:${isDone ? 'inline-flex' : 'none'};">📄 Descargar PDF</button>
+                    <button type="button" class="btn ghost n81-btn-print" style="display:${isDone ? 'inline-flex' : 'none'};">🖨️ Imprimir</button>
+                  </div>
+                  <div class="n81-drawer-msg note" style="font-weight:600;color:#047857;display:${isDone ? 'block' : 'none'};">✓ Debida diligencia lista y archivada en Google Drive.</div>
+                `;
 
                 nameBtn.onclick = () => {
                   selectedPersonKey = (selectedPersonKey === pKey) ? null : pKey;
@@ -400,13 +483,32 @@
                 const btnPrint = drawer.querySelector('.n81-btn-print');
                 const drawerMsg = drawer.querySelector('.n81-drawer-msg');
                 const rowSemaforo = nameBtn.querySelector('.n81-row-semaforo');
+                const selPep = drawer.querySelector('.n81-uafe-pep');
+                const inpOrigen = drawer.querySelector('.n81-uafe-origen');
+                const inpBenef = drawer.querySelector('.n81-uafe-benef');
+
+                // Guardar cambios UAFE automáticamente
+                [selPep, inpOrigen, inpBenef].forEach(el => {
+                  el.addEventListener('change', () => {
+                    savePersonUafeData(cid, cname, {
+                      esPep: selPep.value === 'si',
+                      origenFondos: inpOrigen.value.trim(),
+                      beneficiarioFinal: inpBenef.value.trim()
+                    });
+                  });
+                });
 
                 btnDd.onclick = async () => {
                   btnDd.disabled = true;
-                  btnDd.textContent = '⏳ Consultando listas oficiales...';
+                  btnDd.textContent = '⏳ Consultando 5 listas oficiales...';
                   drawerMsg.style.display = 'block';
                   drawerMsg.style.color = '#B45309';
                   drawerMsg.textContent = 'Consultando INTERPOL, OFAC, UAFE/ONU, Fiscalía y Función Judicial...';
+
+                  const esPepVal = selPep.value === 'si';
+                  const origenVal = inpOrigen.value.trim();
+                  const benefVal = inpBenef.value.trim();
+
                   try {
                     const anio = doc.getElementById('m2-anio')?.value || actoObj?.anio || '2026';
                     const mes = doc.getElementById('m2-mes')?.value || actoObj?.mes || 'DICIEMBRE';
@@ -414,13 +516,33 @@
                     const resp = await win.fetch('/api/consultar/todas', {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ nombre: cname, cedula: cid, anio, mes, libro, tramite: numeroProtocolo, tipoActo: actoObj?.tipoActo || 'Protocolo', cuantia: actoObj?.cuantia || 0, esPep: !!personDb.esPep })
+                      body: JSON.stringify({
+                        nombre: cname,
+                        cedula: cid,
+                        anio,
+                        mes,
+                        libro,
+                        tramite: numeroProtocolo,
+                        tipoActo: actoObj?.tipoActo || 'Protocolo',
+                        cuantia: cuantiaNum,
+                        esPep: esPepVal,
+                        origenFondos: origenVal,
+                        beneficiarioFinal: benefVal
+                      })
                     });
                     const data = await resp.json();
                     if (!data.ok) throw new Error(data.error || 'Error en la consulta');
                     win.__n81_dd_cache[pKey] = data;
                     const nivel = data.pdfConsolidado?.riesgo?.nivel || 'BAJO';
-                    savePersonStatus(cid, cname, nivel, data.pdfConsolidado);
+                    savePersonUafeData(cid, cname, {
+                      estadoDD: 'COMPLETADA',
+                      nivelRiesgo: nivel,
+                      esPep: esPepVal,
+                      origenFondos: origenVal,
+                      beneficiarioFinal: benefVal,
+                      requisitosDD: { id_verificada: true, origen_fondos: true, listas_control: true },
+                      pdfDDInfo: data.pdfConsolidado
+                    });
                     rowSemaforo.innerHTML = getSemaforoHtml(nivel, true);
                     btnPdf.style.display = 'inline-flex';
                     btnPrint.style.display = 'inline-flex';
@@ -444,7 +566,20 @@
                   const resp = await win.fetch('/api/generar-pdf-dd', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ nombre: cname, cedula: cid, anio, mes, libro, tramite: numeroProtocolo, tipoActo: actoObj?.tipoActo || 'Protocolo', cuantia: actoObj?.cuantia || 0, esPep: !!personDb.esPep, resultados: {} })
+                    body: JSON.stringify({
+                      nombre: cname,
+                      cedula: cid,
+                      anio,
+                      mes,
+                      libro,
+                      tramite: numeroProtocolo,
+                      tipoActo: actoObj?.tipoActo || 'Protocolo',
+                      cuantia: cuantiaNum,
+                      esPep: selPep.value === 'si',
+                      origenFondos: inpOrigen.value.trim(),
+                      beneficiarioFinal: inpBenef.value.trim(),
+                      resultados: {}
+                    })
                   });
                   return await resp.json();
                 }
@@ -532,7 +667,7 @@
       }
 
       function intentarLogin() {
-        const pass = document.getElementById('n81-pass-input').value.trim();
+        const pass = passInput.value.trim();
         if (!pass) {
           showError('Por favor ingresa la clave de acceso.');
           return;
@@ -541,12 +676,12 @@
           sessionStorage.setItem('n81_auth_ok', '1');
           abrirSistema();
         } else {
-          showError('Clave incorrecta. Verifica mayúsculas y símbolos.');
+          showError('Clave incorrecta. Usa el ojito (👁️) para verificarla.');
         }
       }
 
       document.getElementById('n81-login-btn').addEventListener('click', intentarLogin);
-      document.getElementById('n81-pass-input').addEventListener('keydown', function(e) {
+      passInput.addEventListener('keydown', function(e) {
         if (e.key === 'Enter') {
           e.preventDefault();
           intentarLogin();
