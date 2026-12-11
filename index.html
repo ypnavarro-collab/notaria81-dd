@@ -1,1 +1,415 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Notaría 81 · Sistema PLA/FT</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    html, body { margin: 0; padding: 0; height: 100%; background: #F3F4F6; }
+    #loader-n81 { display: flex; align-items: center; justify-content: center; height: 100vh; font-family: sans-serif; color: #0F4C81; font-weight: 700; font-size: 16px; }
+  </style>
+</head>
+<body>
+  <div id="loader-n81">Cargando Sistema Integral Notaría 81...</div>
+  <script>
+    (async function() {
+      const RENDER_API = 'https://notaria81-dd.onrender.com';
+      try {
+        const resp = await fetch('./Notaria81_PLA_Sistema_Integral_v3_11.html', { cache: 'no-store' });
+        if (!resp.ok) throw new Error('No se encontró el archivo HTML principal');
+        let html = await resp.text();
 
+        const enhancerScript = `
+          <script>
+            (function() {
+              const BACKEND = '${RENDER_API}';
+              let syncTimer = null;
+              let isApplyingRemote = false;
+              let selectedPersonKey = null;
+              window.__n81_dd_cache = window.__n81_dd_cache || {};
+
+              const origFetch = window.fetch.bind(window);
+              window.fetch = function(input, init) {
+                if (typeof input === 'string' && input.startsWith('/api/')) {
+                  input = BACKEND + input;
+                }
+                return origFetch(input, init);
+              };
+
+              function showSyncBadge(text, isWarn) {
+                let el = document.getElementById('n81-drive-badge');
+                if (!el) {
+                  el = document.createElement('div');
+                  el.id = 'n81-drive-badge';
+                  el.style.cssText = 'position:fixed;bottom:12px;left:12px;z-index:99999;padding:6px 12px;border-radius:6px;font-size:11.5px;font-weight:600;font-family:sans-serif;box-shadow:0 2px 8px rgba(0,0,0,0.15);';
+                  document.body.appendChild(el);
+                }
+                el.style.background = isWarn ? '#FEF3C7' : '#ECFDF5';
+                el.style.color = isWarn ? '#92400E' : '#065F46';
+                el.style.border = '1px solid ' + (isWarn ? '#F59E0B' : '#10B981');
+                el.textContent = text;
+              }
+
+              function collectAllLocalStorage() {
+                const out = {};
+                for (let i = 0; i < localStorage.length; i++) {
+                  const k = localStorage.key(i);
+                  out[k] = localStorage.getItem(k);
+                }
+                return out;
+              }
+
+              async function pushToDrive() {
+                if (isApplyingRemote) return;
+                showSyncBadge('☁️ Guardando en Google Drive...', true);
+                try {
+                  const datos = collectAllLocalStorage();
+                  const r = await fetch('/api/datos', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ datos })
+                  });
+                  if (r.ok) {
+                    const hora = new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                    showSyncBadge('☁️ Guardado en Google Drive (' + hora + ')', false);
+                  }
+                } catch (e) {
+                  showSyncBadge('⚠️ Guardado local (reintentando Drive)', true);
+                }
+              }
+
+              function schedulePush() {
+                if (isApplyingRemote) return;
+                clearTimeout(syncTimer);
+                syncTimer = setTimeout(pushToDrive, 600);
+              }
+
+              const origSetItem = localStorage.setItem.bind(localStorage);
+              const origRemoveItem = localStorage.removeItem.bind(localStorage);
+              const origClear = localStorage.clear.bind(localStorage);
+
+              localStorage.setItem = function(k, v) { origSetItem(k, v); schedulePush(); };
+              localStorage.removeItem = function(k) { origRemoveItem(k); schedulePush(); };
+              localStorage.clear = function() { origClear(); schedulePush(); };
+
+              function getAppDatabase() {
+                for (let i = 0; i < localStorage.length; i++) {
+                  const k = localStorage.key(i);
+                  const raw = localStorage.getItem(k);
+                  if (raw && raw.includes('"actos"') && raw.includes('"personas"')) {
+                    try { return { key: k, data: JSON.parse(raw) }; } catch (e) {}
+                  }
+                }
+                return null;
+              }
+
+              function savePersonStatus(cedula, nombre, nivelRiesgo, pdfInfo) {
+                const found = getAppDatabase();
+                if (!found || !Array.isArray(found.data.personas)) return;
+                const cid = String(cedula || '').trim().toUpperCase();
+                const cname = String(nombre || '').trim().toUpperCase();
+                const p = found.data.personas.find(x =>
+                  (cid && String(x.identificacion || '').trim().toUpperCase() === cid) ||
+                  (cname && String(x.nombres || '').trim().toUpperCase() === cname)
+                );
+                if (p) {
+                  p.estadoDD = 'COMPLETADA';
+                  p.nivelRiesgo = nivelRiesgo || 'BAJO';
+                  p.requisitosDD = { id_verificada: true, origen_fondos: true, listas_control: true };
+                  if (pdfInfo) p.pdfDDInfo = pdfInfo;
+                  localStorage.setItem(found.key, JSON.stringify(found.data));
+                }
+              }
+
+              function getLibroBigTitle(code) {
+                const map = { PRO: 'PROTOCOLOS', DIL: 'DILIGENCIAS', CER: 'CERTIFICACIONES', ARR: 'ARRENDAMIENTOS', POD: 'PODERES', OTR: 'OTROS ACTOS' };
+                return map[String(code || '').toUpperCase()] || 'PROTOCOLOS';
+              }
+
+              function formatMoney(val) {
+                const num = Number(val) || 0;
+                return 'USD ' + num.toLocaleString('es-EC', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+              }
+
+              function getSemaforoHtml(nivel, done) {
+                if (!done) return '<span style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:700;background:#F3F4F6;color:#6B7280;border:1px solid #D1D5DB;">⚪ Pendiente</span>';
+                const n = String(nivel || 'BAJO').toUpperCase();
+                if (n === 'ALTO') return '<span style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:700;background:#FEF2F2;color:#B91C1C;border:1px solid #FCA5A5;">🔴 RIESGO ALTO</span>';
+                if (n === 'MEDIO') return '<span style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:700;background:#FFFBEB;color:#B45309;border:1px solid #FCD34D;">🟡 RIESGO MEDIO</span>';
+                return '<span style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:700;background:#ECFDF5;color:#047857;border:1px solid #6EE7B7;">🟢 RIESGO BAJO</span>';
+              }
+
+              function customizeMod2() {
+                const m2 = document.getElementById('m2-container');
+                if (!m2) return;
+                const firstCard = m2.querySelector('.card');
+                if (!firstCard) return;
+
+                const topHeader = firstCard.querySelector('.card-h');
+                if (topHeader) {
+                  const libroSel = document.getElementById('m2-libro');
+                  const bigTitle = getLibroBigTitle(libroSel ? libroSel.value : 'PRO');
+                  const leftDiv = topHeader.children[0];
+                  if (leftDiv && leftDiv.querySelector('h3')) {
+                    const h3 = leftDiv.querySelector('h3');
+                    h3.textContent = bigTitle;
+                    h3.style.cssText = 'font-size:26px;font-weight:800;color:#0F4C81;letter-spacing:0.5px;margin:2px 0 0 0;text-transform:uppercase;';
+                  }
+                  const rightDiv = topHeader.children[1];
+                  if (rightDiv) {
+                    rightDiv.style.cssText = 'display:flex;align-items:flex-end;gap:6px;flex-wrap:wrap;';
+                    if (libroSel && libroSel.closest('.field')) libroSel.closest('.field').style.display = 'none';
+                    rightDiv.querySelectorAll('.field').forEach(f => {
+                      f.style.minWidth = '88px';
+                      const lbl = f.querySelector('label');
+                      if (lbl) lbl.style.fontSize = '9.5px';
+                      const sel = f.querySelector('select');
+                      if (sel) sel.style.cssText = 'padding:3px 6px;font-size:11.5px;height:28px;';
+                    });
+                    const btnBack = document.getElementById('m2-btn-back-bucket');
+                    if (btnBack) btnBack.style.cssText = 'padding:4px 9px;font-size:11px;height:28px;';
+                  }
+                }
+
+                const detailPanel = document.getElementById('m2-detail-panel');
+                if (!detailPanel) {
+                  const table = firstCard.querySelector('table');
+                  if (table && !table.dataset.n81ProtocolList) {
+                    table.dataset.n81ProtocolList = '1';
+                    const thead = table.querySelector('thead');
+                    if (thead) thead.style.display = 'none';
+                    table.querySelectorAll('tbody tr').forEach(tr => {
+                      const tds = tr.querySelectorAll('td');
+                      if (tds.length >= 5) {
+                        const numProtocolo = tds[0].textContent.trim();
+                        const avaluoTxt = tds[2].textContent.trim();
+                        const btnOrig = tds[4].querySelector('button');
+                        tr.innerHTML = '<td style="padding:12px 14px;border-bottom:1px solid #E5E7EB;cursor:pointer;"><div style="font-size:15px;font-weight:700;font-family:monospace;color:#111827;">' + numProtocolo + '</div><div style="font-size:11.5px;font-weight:700;color:#DC2626;margin-top:2px;">Avalúo: ' + avaluoTxt + '</div></td><td style="padding:12px 14px;border-bottom:1px solid #E5E7EB;text-align:right;cursor:pointer;"><span style="font-size:12px;font-weight:600;color:#0F4C81;">Abrir →</span></td>';
+                        tr.onclick = () => { if (btnOrig) btnOrig.click(); };
+                      }
+                    });
+                  }
+                  return;
+                }
+
+                const tblWrap = firstCard.querySelector('.tbl-wrap');
+                if (tblWrap) tblWrap.style.display = 'none';
+
+                const tituloRaw = detailPanel.querySelector('h3')?.textContent || '';
+                const subRaw = detailPanel.querySelector('.note')?.textContent || '';
+                const numeroProtocolo = tituloRaw.replace(/Trámite/i, '').trim();
+                const appDb = getAppDatabase();
+                const actoObj = appDb?.data?.actos?.find(a => String(a.numeroActo).trim() === numeroProtocolo) || null;
+                const avaluoStr = actoObj ? formatMoney(actoObj.cuantia) : (subRaw.match(/USD\\s*[0-9.,]+/i)?.[0] || 'USD 0,00');
+
+                const detailHeader = detailPanel.querySelector('.card-h');
+                if (detailHeader && !detailHeader.dataset.n81ProtoHead) {
+                  detailHeader.dataset.n81ProtoHead = '1';
+                  detailHeader.innerHTML = '<div><div style="font-size:20px;font-weight:800;font-family:monospace;color:#111827;">' + numeroProtocolo + '</div><div style="font-size:12px;font-weight:700;color:#DC2626;margin-top:2px;">Avalúo: ' + avaluoStr + '</div></div><button type="button" id="n81-btn-volver-lista" class="btn sm ghost" style="font-size:11.5px;padding:5px 10px;">← Otros protocolos</button>';
+                  document.getElementById('n81-btn-volver-lista').onclick = () => {
+                    selectedPersonKey = null;
+                    const back = document.getElementById('m2-btn-back-bucket');
+                    if (back) back.click();
+                  };
+                }
+
+                Array.from(detailPanel.children).forEach((child, idx) => {
+                  if (idx > 0 && child.id !== 'n81-intervinientes-stack') child.style.display = 'none';
+                });
+
+                if (detailPanel.dataset.n81RenderedFor === numeroProtocolo && document.getElementById('n81-intervinientes-stack')) return;
+                detailPanel.dataset.n81RenderedFor = numeroProtocolo;
+
+                const oldStack = document.getElementById('n81-intervinientes-stack');
+                if (oldStack) oldStack.remove();
+
+                const stack = document.createElement('div');
+                stack.id = 'n81-intervinientes-stack';
+                stack.style.cssText = 'display:flex;flex-direction:column;gap:10px;margin-top:6px;';
+
+                const intervinientes = actoObj?.intervinientes || [];
+                const personasList = appDb?.data?.personas || [];
+
+                intervinientes.forEach((iv, idx) => {
+                  const cid = String(iv.id || '').trim().toUpperCase();
+                  const cname = String(iv.nombre || '').trim();
+                  const personDb = personasList.find(p => (cid && String(p.identificacion || '').trim().toUpperCase() === cid) || (cname && String(p.nombres || '').trim().toUpperCase() === cname.toUpperCase())) || {};
+                  const pKey = (cid || cname || ('P_' + idx)).toUpperCase();
+                  const cached = window.__n81_dd_cache[pKey] || null;
+                  const isDone = personDb.estadoDD === 'COMPLETADA' || !!cached;
+                  const nivelRiesgo = cached?.pdfConsolidado?.riesgo?.nivel || personDb.nivelRiesgo || 'BAJO';
+                  const isExpanded = selectedPersonKey === pKey;
+
+                  const itemWrap = document.createElement('div');
+                  itemWrap.style.cssText = 'border:1px solid ' + (isExpanded ? '#0F4C81' : '#D1D5DB') + ';border-radius:8px;background:#FFFFFF;overflow:hidden;';
+
+                  const nameBtn = document.createElement('button');
+                  nameBtn.type = 'button';
+                  nameBtn.style.cssText = 'width:100%;display:flex;justify-content:space-between;align-items:center;padding:13px 16px;background:' + (isExpanded ? '#EFF6FF' : '#FFFFFF') + ';border:none;cursor:pointer;text-align:left;gap:10px;';
+                  nameBtn.innerHTML = '<span style="font-size:14.5px;font-weight:700;color:#111827;">' + (cname || 'SIN NOMBRE') + '</span><span style="display:flex;align-items:center;gap:8px;"><span class="n81-row-semaforo">' + getSemaforoHtml(nivelRiesgo, isDone) + '</span><span style="font-size:12px;color:#6B7280;">' + (isExpanded ? '▲' : '▼') + '</span></span>';
+
+                  const drawer = document.createElement('div');
+                  drawer.style.cssText = 'display:' + (isExpanded ? 'flex' : 'none') + ';flex-direction:column;gap:12px;padding:14px 16px;border-top:1px solid #E5E7EB;background:#F9FAFB;';
+                  drawer.innerHTML = '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;"><div><div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#6B7280;">Número de Cédula / RUC</div><div style="font-size:16px;font-weight:800;font-family:monospace;color:#0F4C81;margin-top:2px;">' + (cid || 'NO REGISTRADA') + '</div></div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;"><button type="button" class="btn n81-btn-dd">' + (isDone ? '↻ Volver a consultar DD' : '🔍 Realizar Debida Diligencia') + '</button><button type="button" class="btn ok n81-btn-pdf" style="display:' + (isDone ? 'inline-flex' : 'none') + ';">📄 Descargar PDF</button><button type="button" class="btn ghost n81-btn-print" style="display:' + (isDone ? 'inline-flex' : 'none') + ';">🖨️ Imprimir</button></div></div><div class="n81-drawer-msg note" style="font-weight:600;color:#047857;display:' + (isDone ? 'block' : 'none') + ';">✓ Debida diligencia lista y archivada en Google Drive.</div>';
+
+                  nameBtn.onclick = () => {
+                    selectedPersonKey = (selectedPersonKey === pKey) ? null : pKey;
+                    detailPanel.dataset.n81RenderedFor = '';
+                    customizeMod2();
+                  };
+
+                  const btnDd = drawer.querySelector('.n81-btn-dd');
+                  const btnPdf = drawer.querySelector('.n81-btn-pdf');
+                  const btnPrint = drawer.querySelector('.n81-btn-print');
+                  const drawerMsg = drawer.querySelector('.n81-drawer-msg');
+                  const rowSemaforo = nameBtn.querySelector('.n81-row-semaforo');
+
+                  btnDd.onclick = async () => {
+                    btnDd.disabled = true;
+                    btnDd.textContent = '⏳ Consultando listas oficiales...';
+                    drawerMsg.style.display = 'block';
+                    drawerMsg.style.color = '#B45309';
+                    drawerMsg.textContent = 'Consultando INTERPOL, OFAC, UAFE/ONU, Fiscalía y Función Judicial...';
+                    try {
+                      const anio = document.getElementById('m2-anio')?.value || actoObj?.anio || '2026';
+                      const mes = document.getElementById('m2-mes')?.value || actoObj?.mes || 'DICIEMBRE';
+                      const libro = document.getElementById('m2-libro')?.value || actoObj?.libro || 'PRO';
+                      const resp = await fetch('/api/consultar/todas', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ nombre: cname, cedula: cid, anio, mes, libro, tramite: numeroProtocolo, tipoActo: actoObj?.tipoActo || 'Protocolo', cuantia: actoObj?.cuantia || 0, esPep: !!personDb.esPep })
+                      });
+                      const data = await resp.json();
+                      if (!data.ok) throw new Error(data.error || 'Error en la consulta');
+                      window.__n81_dd_cache[pKey] = data;
+                      const nivel = data.pdfConsolidado?.riesgo?.nivel || 'BAJO';
+                      savePersonStatus(cid, cname, nivel, data.pdfConsolidado);
+                      rowSemaforo.innerHTML = getSemaforoHtml(nivel, true);
+                      btnPdf.style.display = 'inline-flex';
+                      btnPrint.style.display = 'inline-flex';
+                      btnDd.textContent = '↻ Volver a consultar DD';
+                      drawerMsg.style.color = '#047857';
+                      drawerMsg.textContent = '✓ Debida diligencia lista y archivada en Google Drive.';
+                    } catch (err) {
+                      drawerMsg.style.color = '#B91C1C';
+                      drawerMsg.textContent = '❌ Error: ' + err.message;
+                      btnDd.textContent = '🔍 Realizar Debida Diligencia';
+                    } finally {
+                      btnDd.disabled = false;
+                    }
+                  };
+
+                  async function getPdfForPerson() {
+                    if (window.__n81_dd_cache[pKey]?.pdfConsolidado?.pdfBase64) return window.__n81_dd_cache[pKey].pdfConsolidado;
+                    const anio = document.getElementById('m2-anio')?.value || actoObj?.anio || '2026';
+                    const mes = document.getElementById('m2-mes')?.value || actoObj?.mes || 'DICIEMBRE';
+                    const libro = document.getElementById('m2-libro')?.value || actoObj?.libro || 'PRO';
+                    const resp = await fetch('/api/generar-pdf-dd', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ nombre: cname, cedula: cid, anio, mes, libro, tramite: numeroProtocolo, tipoActo: actoObj?.tipoActo || 'Protocolo', cuantia: actoObj?.cuantia || 0, esPep: !!personDb.esPep, resultados: {} })
+                    });
+                    return await resp.json();
+                  }
+
+                  btnPdf.onclick = async () => {
+                    btnPdf.disabled = true;
+                    try {
+                      const pdfData = await getPdfForPerson();
+                      const link = document.createElement('a');
+                      link.href = 'data:application/pdf;base64,' + pdfData.pdfBase64;
+                      link.download = pdfData.fileName || ('Debida_Diligencia_' + (cid || cname) + '.pdf');
+                      document.body.appendChild(link);
+                      link.click();
+                      link.remove();
+                    } finally { btnPdf.disabled = false; }
+                  };
+
+                  btnPrint.onclick = async () => {
+                    btnPrint.disabled = true;
+                    try {
+                      const pdfData = await getPdfForPerson();
+                      const byteChars = atob(pdfData.pdfBase64);
+                      const byteNums = new Array(byteChars.length);
+                      for (let i = 0; i < byteChars.length; i++) byteNums[i] = byteChars.charCodeAt(i);
+                      const blob = new Blob([new Uint8Array(byteNums)], { type: 'application/pdf' });
+                      const win = window.open(URL.createObjectURL(blob), '_blank');
+                      if (win) win.onload = () => win.print();
+                    } finally { btnPrint.disabled = false; }
+                  };
+
+                  itemWrap.appendChild(nameBtn);
+                  itemWrap.appendChild(drawer);
+                  stack.appendChild(itemWrap);
+                });
+
+                detailPanel.appendChild(stack);
+              }
+
+              async function pullFromDriveOnLoad() {
+                try {
+                  const resp = await fetch('/api/datos');
+                  const json = await resp.json();
+                  if (json.ok && json.datos && typeof json.datos === 'object') {
+                    const keys = Object.keys(json.datos);
+                    if (keys.length > 0) {
+                      let changed = false;
+                      isApplyingRemote = true;
+                      for (const k of keys) {
+                        if (localStorage.getItem(k) !== json.datos[k]) {
+                          origSetItem(k, json.datos[k]);
+                          changed = true;
+                        }
+                      }
+                      isApplyingRemote = false;
+                      if (changed && !sessionStorage.getItem('n81_drive_loaded')) {
+                        sessionStorage.setItem('n81_drive_loaded', '1');
+                        window.location.reload();
+                        return;
+                      }
+                      showSyncBadge('☁️ Conectado a Google Drive', false);
+                    } else if (localStorage.length > 0) {
+                      pushToDrive();
+                    }
+                  }
+                } catch (e) {}
+
+                setTimeout(() => {
+                  try {
+                    if (localStorage.length > 0 && !sessionStorage.getItem('n81_auto_proc_done')) {
+                      const btnProc = document.getElementById('btn-m1-process');
+                      if (btnProc) {
+                        sessionStorage.setItem('n81_auto_proc_done', '1');
+                        btnProc.click();
+                      }
+                    }
+                  } catch (e) {}
+                }, 500);
+              }
+
+              window.addEventListener('DOMContentLoaded', () => {
+                pullFromDriveOnLoad();
+                const m2 = document.getElementById('m2-container');
+                if (m2) {
+                  const obs = new MutationObserver(customizeMod2);
+                  obs.observe(m2, { childList: true, subtree: true });
+                }
+              });
+            })();
+          <\/script>
+        `;
+
+        html = html.includes('<head>')
+          ? html.replace('<head>', '<head>\n' + enhancerScript)
+          : enhancerScript + '\n' + html;
+
+        document.open();
+        document.write(html);
+        document.close();
+      } catch (err) {
+        document.getElementById('loader-n81').textContent = 'Error cargando el sistema: ' + err.message;
+      }
+    })();
+  </script>
+</body>
+</html>
