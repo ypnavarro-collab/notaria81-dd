@@ -41,6 +41,9 @@
       display: none;
     }
     .login-foot { margin-top: 16px; text-align: center; font-size: 11px; color: #6B7280; }
+    #n81-app-frame {
+      position: fixed; inset: 0; width: 100%; height: 100%; border: none; display: none; background: #F3F4F6;
+    }
   </style>
 </head>
 <body>
@@ -51,7 +54,7 @@
       <p>Ingresa tu clave institucional para acceder a los libros, matrices y expedientes de Debida Diligencia.</p>
 
       <label class="login-label" for="n81-pass-input">Clave de Acceso</label>
-      <input id="n81-pass-input" class="login-input" type="password" placeholder="••••••••••••" autocomplete="current-password" required autofocus>
+      <input id="n81-pass-input" class="login-input" type="password" placeholder="Ingresa tu clave" autocomplete="current-password" required autofocus>
 
       <button type="submit" id="n81-login-btn" class="login-btn">🔓 Ingresar al Sistema</button>
       <div id="n81-login-err" class="login-err"></div>
@@ -60,513 +63,509 @@
     </form>
   </div>
 
+  <iframe id="n81-app-frame" title="Sistema Integral Notaría 81"></iframe>
+
   <script>
     (function() {
       const RENDER_API = 'https://notaria81-dd.onrender.com';
       const LOCAL_FALLBACK_KEY = 'Notaria81*2026';
 
-      // Despertar servidor Render en segundo plano mientras el usuario escribe su clave
+      // Despertar servidor Render en segundo plano
       fetch(RENDER_API + '/api/ping', { mode: 'cors' }).catch(() => {});
 
       async function verifyPassword(pass) {
+        if (pass === LOCAL_FALLBACK_KEY) return true;
         try {
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 5000);
           const r = await fetch(RENDER_API + '/api/auth', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ password: pass })
+            body: JSON.stringify({ password: pass }),
+            signal: ctrl.signal
           });
+          clearTimeout(t);
           if (r.ok) {
             const j = await r.json();
             return !!j.ok;
           }
         } catch (_) {}
-        return pass === LOCAL_FALLBACK_KEY;
+        return false;
       }
 
       async function bootApplication() {
         const btn = document.getElementById('n81-login-btn');
-        if (btn) { btn.disabled = true; btn.textContent = '⏳ Cargando sistema y libros...'; }
+        const errBox = document.getElementById('n81-login-err');
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ Abriendo sistema...'; }
 
-        const resp = await fetch('./Notaria81_PLA_Sistema_Integral_v3_11.html', { cache: 'default' });
-        if (!resp.ok) throw new Error('No se encontró el archivo principal del sistema');
-        let html = await resp.text();
+        try {
+          const resp = await fetch('./Notaria81_PLA_Sistema_Integral_v3_11.html', { cache: 'default' });
+          if (!resp.ok) throw new Error('No se pudo cargar Notaria81_PLA_Sistema_Integral_v3_11.html');
+          const rawHtml = await resp.text();
 
-        const enhancerScript = `
-          <script>
-            (function() {
-              const BACKEND = '${RENDER_API}';
-              let syncTimer = null;
-              let isApplyingRemote = false;
-              let lastSyncedHash = '';
-              let selectedPersonKey = null;
-              window.__n81_dd_cache = window.__n81_dd_cache || {};
+          const frame = document.getElementById('n81-app-frame');
+          frame.style.display = 'block';
+          document.getElementById('n81-login-screen').style.display = 'none';
 
-              // Bloqueo de seguridad si alguien abre sin sesión validada
-              if (sessionStorage.getItem('n81_auth_ok') !== '1') {
-                window.location.reload();
+          // Inyectar la aplicación dentro del iframe de forma limpia
+          frame.srcdoc = rawHtml;
+          frame.onload = function() {
+            const win = frame.contentWindow;
+            const doc = frame.contentDocument;
+            if (!win || !doc) return;
+
+            let syncTimer = null;
+            let isApplyingRemote = false;
+            let lastSyncedHash = '';
+            let selectedPersonKey = null;
+            win.__n81_dd_cache = win.__n81_dd_cache || {};
+
+            // Redirigir todas las llamadas /api/... al servidor Render
+            const origFetch = win.fetch.bind(win);
+            win.fetch = function(input, init) {
+              if (typeof input === 'string' && input.startsWith('/api/')) {
+                input = RENDER_API + input;
+              }
+              return origFetch(input, init);
+            };
+
+            async function compressStringToBase64(str) {
+              if (typeof CompressionStream === 'undefined') return null;
+              const stream = new Blob([str]).stream().pipeThrough(new CompressionStream('gzip'));
+              const buf = await new Response(stream).arrayBuffer();
+              const bytes = new Uint8Array(buf);
+              let binary = '';
+              const chunkSize = 0x8000;
+              for (let i = 0; i < bytes.length; i += chunkSize) {
+                binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+              }
+              return btoa(binary);
+            }
+
+            async function decompressBase64ToString(b64) {
+              if (typeof DecompressionStream === 'undefined') return null;
+              const bin = atob(b64);
+              const bytes = new Uint8Array(bin.length);
+              for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+              const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+              return await new Response(stream).text();
+            }
+
+            function fastHash(str) {
+              let h = 2166136261;
+              for (let i = 0; i < str.length; i++) {
+                h ^= str.charCodeAt(i);
+                h += (h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24);
+              }
+              return (h >>> 0).toString(16) + '_' + str.length;
+            }
+
+            function showSyncBadge(text, isWarn) {
+              let wrap = doc.getElementById('n81-status-bar');
+              if (!wrap) {
+                wrap = doc.createElement('div');
+                wrap.id = 'n81-status-bar';
+                wrap.style.cssText = 'position:fixed;bottom:12px;left:12px;z-index:99999;display:flex;align-items:center;gap:6px;font-family:sans-serif;';
+
+                const badge = doc.createElement('div');
+                badge.id = 'n81-drive-badge';
+                badge.style.cssText = 'padding:6px 11px;border-radius:6px;font-size:11.5px;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,0.15);';
+
+                const lockBtn = doc.createElement('button');
+                lockBtn.type = 'button';
+                lockBtn.textContent = '🔒 Salir';
+                lockBtn.style.cssText = 'padding:6px 10px;border-radius:6px;font-size:11.5px;font-weight:700;background:#1E293B;color:#FFF;border:none;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.15);';
+                lockBtn.onclick = () => {
+                  sessionStorage.removeItem('n81_auth_ok');
+                  window.location.reload();
+                };
+
+                wrap.appendChild(badge);
+                wrap.appendChild(lockBtn);
+                doc.body.appendChild(wrap);
+              }
+              const el = doc.getElementById('n81-drive-badge');
+              el.style.background = isWarn ? '#FEF3C7' : '#ECFDF5';
+              el.style.color = isWarn ? '#92400E' : '#065F46';
+              el.style.border = '1px solid ' + (isWarn ? '#F59E0B' : '#10B981');
+              el.textContent = text;
+            }
+
+            function collectAllLocalStorage() {
+              const out = {};
+              for (let i = 0; i < win.localStorage.length; i++) {
+                const k = win.localStorage.key(i);
+                out[k] = win.localStorage.getItem(k);
+              }
+              return out;
+            }
+
+            async function pushToDrive() {
+              if (isApplyingRemote) return;
+              const datos = collectAllLocalStorage();
+              const rawJson = JSON.stringify(datos);
+              const currentHash = fastHash(rawJson);
+              if (currentHash === lastSyncedHash) return;
+
+              showSyncBadge('☁️ Guardando en Drive...', true);
+              try {
+                const gzipB64 = await compressStringToBase64(rawJson);
+                const payload = gzipB64 ? { gzipB64 } : { datos };
+                const r = await win.fetch('/api/datos', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(payload)
+                });
+                if (r.ok) {
+                  lastSyncedHash = currentHash;
+                  const hora = new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                  showSyncBadge('☁️ Drive al día (' + hora + ')', false);
+                }
+              } catch (e) {
+                showSyncBadge('⚠️ Guardado local', true);
+              }
+            }
+
+            function schedulePush() {
+              if (isApplyingRemote) return;
+              clearTimeout(syncTimer);
+              syncTimer = setTimeout(pushToDrive, 900);
+            }
+
+            const origSetItem = win.localStorage.setItem.bind(win.localStorage);
+            const origRemoveItem = win.localStorage.removeItem.bind(win.localStorage);
+            const origClear = win.localStorage.clear.bind(win.localStorage);
+
+            win.localStorage.setItem = function(k, v) { origSetItem(k, v); schedulePush(); };
+            win.localStorage.removeItem = function(k) { origRemoveItem(k); schedulePush(); };
+            win.localStorage.clear = function() { origClear(); schedulePush(); };
+
+            function getAppDatabase() {
+              for (let i = 0; i < win.localStorage.length; i++) {
+                const k = win.localStorage.key(i);
+                const raw = win.localStorage.getItem(k);
+                if (raw && raw.includes('"actos"') && raw.includes('"personas"')) {
+                  try { return { key: k, data: JSON.parse(raw) }; } catch (e) {}
+                }
+              }
+              return null;
+            }
+
+            function savePersonStatus(cedula, nombre, nivelRiesgo, pdfInfo) {
+              const found = getAppDatabase();
+              if (!found || !Array.isArray(found.data.personas)) return;
+              const cid = String(cedula || '').trim().toUpperCase();
+              const cname = String(nombre || '').trim().toUpperCase();
+              const p = found.data.personas.find(x =>
+                (cid && String(x.identificacion || '').trim().toUpperCase() === cid) ||
+                (cname && String(x.nombres || '').trim().toUpperCase() === cname)
+              );
+              if (p) {
+                p.estadoDD = 'COMPLETADA';
+                p.nivelRiesgo = nivelRiesgo || 'BAJO';
+                p.requisitosDD = { id_verificada: true, origen_fondos: true, listas_control: true };
+                if (pdfInfo) p.pdfDDInfo = pdfInfo;
+                win.localStorage.setItem(found.key, JSON.stringify(found.data));
+              }
+            }
+
+            function getLibroBigTitle(code) {
+              const map = { PRO: 'PROTOCOLOS', DIL: 'DILIGENCIAS', CER: 'CERTIFICACIONES', ARR: 'ARRENDAMIENTOS', POD: 'PODERES', OTR: 'OTROS ACTOS' };
+              return map[String(code || '').toUpperCase()] || 'PROTOCOLOS';
+            }
+
+            function formatMoney(val) {
+              const num = Number(val) || 0;
+              return 'USD ' + num.toLocaleString('es-EC', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            }
+
+            function getSemaforoHtml(nivel, done) {
+              if (!done) return '<span style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:700;background:#F3F4F6;color:#6B7280;border:1px solid #D1D5DB;">⚪ Pendiente</span>';
+              const n = String(nivel || 'BAJO').toUpperCase();
+              if (n === 'ALTO') return '<span style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:700;background:#FEF2F2;color:#B91C1C;border:1px solid #FCA5A5;">🔴 RIESGO ALTO</span>';
+              if (n === 'MEDIO') return '<span style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:700;background:#FFFBEB;color:#B45309;border:1px solid #FCD34D;">🟡 RIESGO MEDIO</span>';
+              return '<span style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:700;background:#ECFDF5;color:#047857;border:1px solid #6EE7B7;">🟢 RIESGO BAJO</span>';
+            }
+
+            function customizeMod2() {
+              const m2 = doc.getElementById('m2-container');
+              if (!m2) return;
+              const firstCard = m2.querySelector('.card');
+              if (!firstCard) return;
+
+              const topHeader = firstCard.querySelector('.card-h');
+              if (topHeader) {
+                const libroSel = doc.getElementById('m2-libro');
+                const bigTitle = getLibroBigTitle(libroSel ? libroSel.value : 'PRO');
+                const leftDiv = topHeader.children[0];
+                if (leftDiv && leftDiv.querySelector('h3')) {
+                  const h3 = leftDiv.querySelector('h3');
+                  h3.textContent = bigTitle;
+                  h3.style.cssText = 'font-size:26px;font-weight:800;color:#0F4C81;letter-spacing:0.5px;margin:2px 0 0 0;text-transform:uppercase;';
+                }
+                const rightDiv = topHeader.children[1];
+                if (rightDiv) {
+                  rightDiv.style.cssText = 'display:flex;align-items:flex-end;gap:6px;flex-wrap:wrap;';
+                  if (libroSel && libroSel.closest('.field')) libroSel.closest('.field').style.display = 'none';
+                  rightDiv.querySelectorAll('.field').forEach(f => {
+                    f.style.minWidth = '88px';
+                    const lbl = f.querySelector('label');
+                    if (lbl) lbl.style.fontSize = '9.5px';
+                    const sel = f.querySelector('select');
+                    if (sel) sel.style.cssText = 'padding:3px 6px;font-size:11.5px;height:28px;';
+                  });
+                  const btnBack = doc.getElementById('m2-btn-back-bucket');
+                  if (btnBack) btnBack.style.cssText = 'padding:4px 9px;font-size:11px;height:28px;';
+                }
+              }
+
+              const detailPanel = doc.getElementById('m2-detail-panel');
+              if (!detailPanel) {
+                const table = firstCard.querySelector('table');
+                if (table && !table.dataset.n81ProtocolList) {
+                  table.dataset.n81ProtocolList = '1';
+                  const thead = table.querySelector('thead');
+                  if (thead) thead.style.display = 'none';
+                  table.querySelectorAll('tbody tr').forEach(tr => {
+                    const tds = tr.querySelectorAll('td');
+                    if (tds.length >= 5) {
+                      const numProtocolo = tds[0].textContent.trim();
+                      const avaluoTxt = tds[2].textContent.trim();
+                      const btnOrig = tds[4].querySelector('button');
+                      tr.innerHTML = '<td style="padding:12px 14px;border-bottom:1px solid #E5E7EB;cursor:pointer;"><div style="font-size:15px;font-weight:700;font-family:monospace;color:#111827;">' + numProtocolo + '</div><div style="font-size:11.5px;font-weight:700;color:#DC2626;margin-top:2px;">Avalúo: ' + avaluoTxt + '</div></td><td style="padding:12px 14px;border-bottom:1px solid #E5E7EB;text-align:right;cursor:pointer;"><span style="font-size:12px;font-weight:600;color:#0F4C81;">Abrir →</span></td>';
+                      tr.onclick = () => { if (btnOrig) btnOrig.click(); };
+                    }
+                  });
+                }
                 return;
               }
 
-              const origFetch = window.fetch.bind(window);
-              window.fetch = function(input, init) {
-                if (typeof input === 'string' && input.startsWith('/api/')) {
-                  input = BACKEND + input;
-                }
-                return origFetch(input, init);
-              };
+              const tblWrap = firstCard.querySelector('.tbl-wrap');
+              if (tblWrap) tblWrap.style.display = 'none';
 
-              // Compresión GZIP nativa para manejar muchos Excel con alta velocidad
-              async function compressStringToBase64(str) {
-                if (typeof CompressionStream === 'undefined') return null;
-                const stream = new Blob([str]).stream().pipeThrough(new CompressionStream('gzip'));
-                const buf = await new Response(stream).arrayBuffer();
-                const bytes = new Uint8Array(buf);
-                let binary = '';
-                const chunkSize = 0x8000;
-                for (let i = 0; i < bytes.length; i += chunkSize) {
-                  binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
-                }
-                return btoa(binary);
+              const tituloRaw = detailPanel.querySelector('h3')?.textContent || '';
+              const subRaw = detailPanel.querySelector('.note')?.textContent || '';
+              const numeroProtocolo = tituloRaw.replace(/Trámite/i, '').trim();
+              const appDb = getAppDatabase();
+              const actoObj = appDb?.data?.actos?.find(a => String(a.numeroActo).trim() === numeroProtocolo) || null;
+              const avaluoStr = actoObj ? formatMoney(actoObj.cuantia) : (subRaw.match(/USD\s*[0-9.,]+/i)?.[0] || 'USD 0,00');
+
+              const detailHeader = detailPanel.querySelector('.card-h');
+              if (detailHeader && !detailHeader.dataset.n81ProtoHead) {
+                detailHeader.dataset.n81ProtoHead = '1';
+                detailHeader.innerHTML = '<div><div style="font-size:20px;font-weight:800;font-family:monospace;color:#111827;">' + numeroProtocolo + '</div><div style="font-size:12px;font-weight:700;color:#DC2626;margin-top:2px;">Avalúo: ' + avaluoStr + '</div></div><button type="button" id="n81-btn-volver-lista" class="btn sm ghost" style="font-size:11.5px;padding:5px 10px;">← Otros protocolos</button>';
+                doc.getElementById('n81-btn-volver-lista').onclick = () => {
+                  selectedPersonKey = null;
+                  const back = doc.getElementById('m2-btn-back-bucket');
+                  if (back) back.click();
+                };
               }
 
-              async function decompressBase64ToString(b64) {
-                if (typeof DecompressionStream === 'undefined') return null;
-                const bin = atob(b64);
-                const bytes = new Uint8Array(bin.length);
-                for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-                const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-                return await new Response(stream).text();
-              }
+              Array.from(detailPanel.children).forEach((child, idx) => {
+                if (idx > 0 && child.id !== 'n81-intervinientes-stack') child.style.display = 'none';
+              });
 
-              function fastHash(str) {
-                let h = 2166136261;
-                for (let i = 0; i < str.length; i++) {
-                  h ^= str.charCodeAt(i);
-                  h += (h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24);
-                }
-                return (h >>> 0).toString(16) + '_' + str.length;
-              }
+              if (detailPanel.dataset.n81RenderedFor === numeroProtocolo && doc.getElementById('n81-intervinientes-stack')) return;
+              detailPanel.dataset.n81RenderedFor = numeroProtocolo;
 
-              function showSyncBadge(text, isWarn) {
-                let wrap = document.getElementById('n81-status-bar');
-                if (!wrap) {
-                  wrap = document.createElement('div');
-                  wrap.id = 'n81-status-bar';
-                  wrap.style.cssText = 'position:fixed;bottom:12px;left:12px;z-index:99999;display:flex;align-items:center;gap:6px;font-family:sans-serif;';
+              const oldStack = doc.getElementById('n81-intervinientes-stack');
+              if (oldStack) oldStack.remove();
 
-                  const badge = document.createElement('div');
-                  badge.id = 'n81-drive-badge';
-                  badge.style.cssText = 'padding:6px 11px;border-radius:6px;font-size:11.5px;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,0.15);';
+              const stack = doc.createElement('div');
+              stack.id = 'n81-intervinientes-stack';
+              stack.style.cssText = 'display:flex;flex-direction:column;gap:10px;margin-top:6px;';
 
-                  const lockBtn = document.createElement('button');
-                  lockBtn.type = 'button';
-                  lockBtn.textContent = '🔒 Salir';
-                  lockBtn.title = 'Bloquear sistema';
-                  lockBtn.style.cssText = 'padding:6px 10px;border-radius:6px;font-size:11.5px;font-weight:700;background:#1E293B;color:#FFF;border:none;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.15);';
-                  lockBtn.onclick = () => {
-                    sessionStorage.removeItem('n81_auth_ok');
-                    window.location.reload();
-                  };
+              const intervinientes = actoObj?.intervinientes || [];
+              const personasList = appDb?.data?.personas || [];
 
-                  wrap.appendChild(badge);
-                  wrap.appendChild(lockBtn);
-                  document.body.appendChild(wrap);
-                }
-                const el = document.getElementById('n81-drive-badge');
-                el.style.background = isWarn ? '#FEF3C7' : '#ECFDF5';
-                el.style.color = isWarn ? '#92400E' : '#065F46';
-                el.style.border = '1px solid ' + (isWarn ? '#F59E0B' : '#10B981');
-                el.textContent = text;
-              }
+              intervinientes.forEach((iv, idx) => {
+                const cid = String(iv.id || '').trim().toUpperCase();
+                const cname = String(iv.nombre || '').trim();
+                const personDb = personasList.find(p => (cid && String(p.identificacion || '').trim().toUpperCase() === cid) || (cname && String(p.nombres || '').trim().toUpperCase() === cname.toUpperCase())) || {};
+                const pKey = (cid || cname || ('P_' + idx)).toUpperCase();
+                const cached = win.__n81_dd_cache[pKey] || null;
+                const isDone = personDb.estadoDD === 'COMPLETADA' || !!cached;
+                const nivelRiesgo = cached?.pdfConsolidado?.riesgo?.nivel || personDb.nivelRiesgo || 'BAJO';
+                const isExpanded = selectedPersonKey === pKey;
 
-              function collectAllLocalStorage() {
-                const out = {};
-                for (let i = 0; i < localStorage.length; i++) {
-                  const k = localStorage.key(i);
-                  out[k] = localStorage.getItem(k);
-                }
-                return out;
-              }
+                const itemWrap = doc.createElement('div');
+                itemWrap.style.cssText = 'border:1px solid ' + (isExpanded ? '#0F4C81' : '#D1D5DB') + ';border-radius:8px;background:#FFFFFF;overflow:hidden;';
 
-              async function pushToDrive() {
-                if (isApplyingRemote) return;
-                const datos = collectAllLocalStorage();
-                const rawJson = JSON.stringify(datos);
-                const currentHash = fastHash(rawJson);
-                if (currentHash === lastSyncedHash) return;
+                const nameBtn = doc.createElement('button');
+                nameBtn.type = 'button';
+                nameBtn.style.cssText = 'width:100%;display:flex;justify-content:space-between;align-items:center;padding:13px 16px;background:' + (isExpanded ? '#EFF6FF' : '#FFFFFF') + ';border:none;cursor:pointer;text-align:left;gap:10px;';
+                nameBtn.innerHTML = '<span style="font-size:14.5px;font-weight:700;color:#111827;">' + (cname || 'SIN NOMBRE') + '</span><span style="display:flex;align-items:center;gap:8px;"><span class="n81-row-semaforo">' + getSemaforoHtml(nivelRiesgo, isDone) + '</span><span style="font-size:12px;color:#6B7280;">' + (isExpanded ? '▲' : '▼') + '</span></span>';
 
-                showSyncBadge('☁️ Comprimiendo y guardando...', true);
-                try {
-                  const gzipB64 = await compressStringToBase64(rawJson);
-                  const payload = gzipB64 ? { gzipB64 } : { datos };
-                  const r = await fetch('/api/datos', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                  });
-                  if (r.ok) {
-                    lastSyncedHash = currentHash;
-                    const hora = new Date().toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-                    showSyncBadge('☁️ Drive al día (' + hora + ')', false);
-                  }
-                } catch (e) {
-                  showSyncBadge('⚠️ Guardado local (reintentando)', true);
-                }
-              }
+                const drawer = doc.createElement('div');
+                drawer.style.cssText = 'display:' + (isExpanded ? 'flex' : 'none') + ';flex-direction:column;gap:12px;padding:14px 16px;border-top:1px solid #E5E7EB;background:#F9FAFB;';
+                drawer.innerHTML = '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;"><div><div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#6B7280;">Número de Cédula / RUC</div><div style="font-size:16px;font-weight:800;font-family:monospace;color:#0F4C81;margin-top:2px;">' + (cid || 'NO REGISTRADA') + '</div></div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;"><button type="button" class="btn n81-btn-dd">' + (isDone ? '↻ Volver a consultar DD' : '🔍 Realizar Debida Diligencia') + '</button><button type="button" class="btn ok n81-btn-pdf" style="display:' + (isDone ? 'inline-flex' : 'none') + ';">📄 Descargar PDF</button><button type="button" class="btn ghost n81-btn-print" style="display:' + (isDone ? 'inline-flex' : 'none') + ';">🖨️ Imprimir</button></div></div><div class="n81-drawer-msg note" style="font-weight:600;color:#047857;display:' + (isDone ? 'block' : 'none') + ';">✓ Debida diligencia lista y archivada en Google Drive.</div>';
 
-              function schedulePush() {
-                if (isApplyingRemote) return;
-                clearTimeout(syncTimer);
-                syncTimer = setTimeout(pushToDrive, 900);
-              }
+                nameBtn.onclick = () => {
+                  selectedPersonKey = (selectedPersonKey === pKey) ? null : pKey;
+                  detailPanel.dataset.n81RenderedFor = '';
+                  customizeMod2();
+                };
 
-              const origSetItem = localStorage.setItem.bind(localStorage);
-              const origRemoveItem = localStorage.removeItem.bind(localStorage);
-              const origClear = localStorage.clear.bind(localStorage);
+                const btnDd = drawer.querySelector('.n81-btn-dd');
+                const btnPdf = drawer.querySelector('.n81-btn-pdf');
+                const btnPrint = drawer.querySelector('.n81-btn-print');
+                const drawerMsg = drawer.querySelector('.n81-drawer-msg');
+                const rowSemaforo = nameBtn.querySelector('.n81-row-semaforo');
 
-              localStorage.setItem = function(k, v) { origSetItem(k, v); schedulePush(); };
-              localStorage.removeItem = function(k) { origRemoveItem(k); schedulePush(); };
-              localStorage.clear = function() { origClear(); schedulePush(); };
-
-              function getAppDatabase() {
-                for (let i = 0; i < localStorage.length; i++) {
-                  const k = localStorage.key(i);
-                  const raw = localStorage.getItem(k);
-                  if (raw && raw.includes('"actos"') && raw.includes('"personas"')) {
-                    try { return { key: k, data: JSON.parse(raw) }; } catch (e) {}
-                  }
-                }
-                return null;
-              }
-
-              function savePersonStatus(cedula, nombre, nivelRiesgo, pdfInfo) {
-                const found = getAppDatabase();
-                if (!found || !Array.isArray(found.data.personas)) return;
-                const cid = String(cedula || '').trim().toUpperCase();
-                const cname = String(nombre || '').trim().toUpperCase();
-                const p = found.data.personas.find(x =>
-                  (cid && String(x.identificacion || '').trim().toUpperCase() === cid) ||
-                  (cname && String(x.nombres || '').trim().toUpperCase() === cname)
-                );
-                if (p) {
-                  p.estadoDD = 'COMPLETADA';
-                  p.nivelRiesgo = nivelRiesgo || 'BAJO';
-                  p.requisitosDD = { id_verificada: true, origen_fondos: true, listas_control: true };
-                  if (pdfInfo) p.pdfDDInfo = pdfInfo;
-                  localStorage.setItem(found.key, JSON.stringify(found.data));
-                }
-              }
-
-              function getLibroBigTitle(code) {
-                const map = { PRO: 'PROTOCOLOS', DIL: 'DILIGENCIAS', CER: 'CERTIFICACIONES', ARR: 'ARRENDAMIENTOS', POD: 'PODERES', OTR: 'OTROS ACTOS' };
-                return map[String(code || '').toUpperCase()] || 'PROTOCOLOS';
-              }
-
-              function formatMoney(val) {
-                const num = Number(val) || 0;
-                return 'USD ' + num.toLocaleString('es-EC', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-              }
-
-              function getSemaforoHtml(nivel, done) {
-                if (!done) return '<span style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:700;background:#F3F4F6;color:#6B7280;border:1px solid #D1D5DB;">⚪ Pendiente</span>';
-                const n = String(nivel || 'BAJO').toUpperCase();
-                if (n === 'ALTO') return '<span style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:700;background:#FEF2F2;color:#B91C1C;border:1px solid #FCA5A5;">🔴 RIESGO ALTO</span>';
-                if (n === 'MEDIO') return '<span style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:700;background:#FFFBEB;color:#B45309;border:1px solid #FCD34D;">🟡 RIESGO MEDIO</span>';
-                return '<span style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:700;background:#ECFDF5;color:#047857;border:1px solid #6EE7B7;">🟢 RIESGO BAJO</span>';
-              }
-
-              function customizeMod2() {
-                const m2 = document.getElementById('m2-container');
-                if (!m2) return;
-                const firstCard = m2.querySelector('.card');
-                if (!firstCard) return;
-
-                const topHeader = firstCard.querySelector('.card-h');
-                if (topHeader) {
-                  const libroSel = document.getElementById('m2-libro');
-                  const bigTitle = getLibroBigTitle(libroSel ? libroSel.value : 'PRO');
-                  const leftDiv = topHeader.children[0];
-                  if (leftDiv && leftDiv.querySelector('h3')) {
-                    const h3 = leftDiv.querySelector('h3');
-                    h3.textContent = bigTitle;
-                    h3.style.cssText = 'font-size:26px;font-weight:800;color:#0F4C81;letter-spacing:0.5px;margin:2px 0 0 0;text-transform:uppercase;';
-                  }
-                  const rightDiv = topHeader.children[1];
-                  if (rightDiv) {
-                    rightDiv.style.cssText = 'display:flex;align-items:flex-end;gap:6px;flex-wrap:wrap;';
-                    if (libroSel && libroSel.closest('.field')) libroSel.closest('.field').style.display = 'none';
-                    rightDiv.querySelectorAll('.field').forEach(f => {
-                      f.style.minWidth = '88px';
-                      const lbl = f.querySelector('label');
-                      if (lbl) lbl.style.fontSize = '9.5px';
-                      const sel = f.querySelector('select');
-                      if (sel) sel.style.cssText = 'padding:3px 6px;font-size:11.5px;height:28px;';
-                    });
-                    const btnBack = document.getElementById('m2-btn-back-bucket');
-                    if (btnBack) btnBack.style.cssText = 'padding:4px 9px;font-size:11px;height:28px;';
-                  }
-                }
-
-                const detailPanel = document.getElementById('m2-detail-panel');
-                if (!detailPanel) {
-                  const table = firstCard.querySelector('table');
-                  if (table && !table.dataset.n81ProtocolList) {
-                    table.dataset.n81ProtocolList = '1';
-                    const thead = table.querySelector('thead');
-                    if (thead) thead.style.display = 'none';
-                    table.querySelectorAll('tbody tr').forEach(tr => {
-                      const tds = tr.querySelectorAll('td');
-                      if (tds.length >= 5) {
-                        const numProtocolo = tds[0].textContent.trim();
-                        const avaluoTxt = tds[2].textContent.trim();
-                        const btnOrig = tds[4].querySelector('button');
-                        tr.innerHTML = '<td style="padding:12px 14px;border-bottom:1px solid #E5E7EB;cursor:pointer;"><div style="font-size:15px;font-weight:700;font-family:monospace;color:#111827;">' + numProtocolo + '</div><div style="font-size:11.5px;font-weight:700;color:#DC2626;margin-top:2px;">Avalúo: ' + avaluoTxt + '</div></td><td style="padding:12px 14px;border-bottom:1px solid #E5E7EB;text-align:right;cursor:pointer;"><span style="font-size:12px;font-weight:600;color:#0F4C81;">Abrir →</span></td>';
-                        tr.onclick = () => { if (btnOrig) btnOrig.click(); };
-                      }
-                    });
-                  }
-                  return;
-                }
-
-                const tblWrap = firstCard.querySelector('.tbl-wrap');
-                if (tblWrap) tblWrap.style.display = 'none';
-
-                const tituloRaw = detailPanel.querySelector('h3')?.textContent || '';
-                const subRaw = detailPanel.querySelector('.note')?.textContent || '';
-                const numeroProtocolo = tituloRaw.replace(/Trámite/i, '').trim();
-                const appDb = getAppDatabase();
-                const actoObj = appDb?.data?.actos?.find(a => String(a.numeroActo).trim() === numeroProtocolo) || null;
-                const avaluoStr = actoObj ? formatMoney(actoObj.cuantia) : (subRaw.match(/USD\\s*[0-9.,]+/i)?.[0] || 'USD 0,00');
-
-                const detailHeader = detailPanel.querySelector('.card-h');
-                if (detailHeader && !detailHeader.dataset.n81ProtoHead) {
-                  detailHeader.dataset.n81ProtoHead = '1';
-                  detailHeader.innerHTML = '<div><div style="font-size:20px;font-weight:800;font-family:monospace;color:#111827;">' + numeroProtocolo + '</div><div style="font-size:12px;font-weight:700;color:#DC2626;margin-top:2px;">Avalúo: ' + avaluoStr + '</div></div><button type="button" id="n81-btn-volver-lista" class="btn sm ghost" style="font-size:11.5px;padding:5px 10px;">← Otros protocolos</button>';
-                  document.getElementById('n81-btn-volver-lista').onclick = () => {
-                    selectedPersonKey = null;
-                    const back = document.getElementById('m2-btn-back-bucket');
-                    if (back) back.click();
-                  };
-                }
-
-                Array.from(detailPanel.children).forEach((child, idx) => {
-                  if (idx > 0 && child.id !== 'n81-intervinientes-stack') child.style.display = 'none';
-                });
-
-                if (detailPanel.dataset.n81RenderedFor === numeroProtocolo && document.getElementById('n81-intervinientes-stack')) return;
-                detailPanel.dataset.n81RenderedFor = numeroProtocolo;
-
-                const oldStack = document.getElementById('n81-intervinientes-stack');
-                if (oldStack) oldStack.remove();
-
-                const stack = document.createElement('div');
-                stack.id = 'n81-intervinientes-stack';
-                stack.style.cssText = 'display:flex;flex-direction:column;gap:10px;margin-top:6px;';
-
-                const intervinientes = actoObj?.intervinientes || [];
-                const personasList = appDb?.data?.personas || [];
-
-                intervinientes.forEach((iv, idx) => {
-                  const cid = String(iv.id || '').trim().toUpperCase();
-                  const cname = String(iv.nombre || '').trim();
-                  const personDb = personasList.find(p => (cid && String(p.identificacion || '').trim().toUpperCase() === cid) || (cname && String(p.nombres || '').trim().toUpperCase() === cname.toUpperCase())) || {};
-                  const pKey = (cid || cname || ('P_' + idx)).toUpperCase();
-                  const cached = window.__n81_dd_cache[pKey] || null;
-                  const isDone = personDb.estadoDD === 'COMPLETADA' || !!cached;
-                  const nivelRiesgo = cached?.pdfConsolidado?.riesgo?.nivel || personDb.nivelRiesgo || 'BAJO';
-                  const isExpanded = selectedPersonKey === pKey;
-
-                  const itemWrap = document.createElement('div');
-                  itemWrap.style.cssText = 'border:1px solid ' + (isExpanded ? '#0F4C81' : '#D1D5DB') + ';border-radius:8px;background:#FFFFFF;overflow:hidden;';
-
-                  const nameBtn = document.createElement('button');
-                  nameBtn.type = 'button';
-                  nameBtn.style.cssText = 'width:100%;display:flex;justify-content:space-between;align-items:center;padding:13px 16px;background:' + (isExpanded ? '#EFF6FF' : '#FFFFFF') + ';border:none;cursor:pointer;text-align:left;gap:10px;';
-                  nameBtn.innerHTML = '<span style="font-size:14.5px;font-weight:700;color:#111827;">' + (cname || 'SIN NOMBRE') + '</span><span style="display:flex;align-items:center;gap:8px;"><span class="n81-row-semaforo">' + getSemaforoHtml(nivelRiesgo, isDone) + '</span><span style="font-size:12px;color:#6B7280;">' + (isExpanded ? '▲' : '▼') + '</span></span>';
-
-                  const drawer = document.createElement('div');
-                  drawer.style.cssText = 'display:' + (isExpanded ? 'flex' : 'none') + ';flex-direction:column;gap:12px;padding:14px 16px;border-top:1px solid #E5E7EB;background:#F9FAFB;';
-                  drawer.innerHTML = '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;"><div><div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#6B7280;">Número de Cédula / RUC</div><div style="font-size:16px;font-weight:800;font-family:monospace;color:#0F4C81;margin-top:2px;">' + (cid || 'NO REGISTRADA') + '</div></div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;"><button type="button" class="btn n81-btn-dd">' + (isDone ? '↻ Volver a consultar DD' : '🔍 Realizar Debida Diligencia') + '</button><button type="button" class="btn ok n81-btn-pdf" style="display:' + (isDone ? 'inline-flex' : 'none') + ';">📄 Descargar PDF</button><button type="button" class="btn ghost n81-btn-print" style="display:' + (isDone ? 'inline-flex' : 'none') + ';">🖨️ Imprimir</button></div></div><div class="n81-drawer-msg note" style="font-weight:600;color:#047857;display:' + (isDone ? 'block' : 'none') + ';">✓ Debida diligencia lista y archivada en Google Drive.</div>';
-
-                  nameBtn.onclick = () => {
-                    selectedPersonKey = (selectedPersonKey === pKey) ? null : pKey;
-                    detailPanel.dataset.n81RenderedFor = '';
-                    customizeMod2();
-                  };
-
-                  const btnDd = drawer.querySelector('.n81-btn-dd');
-                  const btnPdf = drawer.querySelector('.n81-btn-pdf');
-                  const btnPrint = drawer.querySelector('.n81-btn-print');
-                  const drawerMsg = drawer.querySelector('.n81-drawer-msg');
-                  const rowSemaforo = nameBtn.querySelector('.n81-row-semaforo');
-
-                  btnDd.onclick = async () => {
-                    btnDd.disabled = true;
-                    btnDd.textContent = '⏳ Consultando listas oficiales...';
-                    drawerMsg.style.display = 'block';
-                    drawerMsg.style.color = '#B45309';
-                    drawerMsg.textContent = 'Consultando INTERPOL, OFAC, UAFE/ONU, Fiscalía y Función Judicial...';
-                    try {
-                      const anio = document.getElementById('m2-anio')?.value || actoObj?.anio || '2026';
-                      const mes = document.getElementById('m2-mes')?.value || actoObj?.mes || 'DICIEMBRE';
-                      const libro = document.getElementById('m2-libro')?.value || actoObj?.libro || 'PRO';
-                      const resp = await fetch('/api/consultar/todas', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ nombre: cname, cedula: cid, anio, mes, libro, tramite: numeroProtocolo, tipoActo: actoObj?.tipoActo || 'Protocolo', cuantia: actoObj?.cuantia || 0, esPep: !!personDb.esPep })
-                      });
-                      const data = await resp.json();
-                      if (!data.ok) throw new Error(data.error || 'Error en la consulta');
-                      window.__n81_dd_cache[pKey] = data;
-                      const nivel = data.pdfConsolidado?.riesgo?.nivel || 'BAJO';
-                      savePersonStatus(cid, cname, nivel, data.pdfConsolidado);
-                      rowSemaforo.innerHTML = getSemaforoHtml(nivel, true);
-                      btnPdf.style.display = 'inline-flex';
-                      btnPrint.style.display = 'inline-flex';
-                      btnDd.textContent = '↻ Volver a consultar DD';
-                      drawerMsg.style.color = '#047857';
-                      drawerMsg.textContent = '✓ Debida diligencia lista y archivada en Google Drive.';
-                    } catch (err) {
-                      drawerMsg.style.color = '#B91C1C';
-                      drawerMsg.textContent = '❌ Error: ' + err.message;
-                      btnDd.textContent = '🔍 Realizar Debida Diligencia';
-                    } finally {
-                      btnDd.disabled = false;
-                    }
-                  };
-
-                  async function getPdfForPerson() {
-                    if (window.__n81_dd_cache[pKey]?.pdfConsolidado?.pdfBase64) return window.__n81_dd_cache[pKey].pdfConsolidado;
-                    const anio = document.getElementById('m2-anio')?.value || actoObj?.anio || '2026';
-                    const mes = document.getElementById('m2-mes')?.value || actoObj?.mes || 'DICIEMBRE';
-                    const libro = document.getElementById('m2-libro')?.value || actoObj?.libro || 'PRO';
-                    const resp = await fetch('/api/generar-pdf-dd', {
+                btnDd.onclick = async () => {
+                  btnDd.disabled = true;
+                  btnDd.textContent = '⏳ Consultando listas oficiales...';
+                  drawerMsg.style.display = 'block';
+                  drawerMsg.style.color = '#B45309';
+                  drawerMsg.textContent = 'Consultando INTERPOL, OFAC, UAFE/ONU, Fiscalía y Función Judicial...';
+                  try {
+                    const anio = doc.getElementById('m2-anio')?.value || actoObj?.anio || '2026';
+                    const mes = doc.getElementById('m2-mes')?.value || actoObj?.mes || 'DICIEMBRE';
+                    const libro = doc.getElementById('m2-libro')?.value || actoObj?.libro || 'PRO';
+                    const resp = await win.fetch('/api/consultar/todas', {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ nombre: cname, cedula: cid, anio, mes, libro, tramite: numeroProtocolo, tipoActo: actoObj?.tipoActo || 'Protocolo', cuantia: actoObj?.cuantia || 0, esPep: !!personDb.esPep, resultados: {} })
+                      body: JSON.stringify({ nombre: cname, cedula: cid, anio, mes, libro, tramite: numeroProtocolo, tipoActo: actoObj?.tipoActo || 'Protocolo', cuantia: actoObj?.cuantia || 0, esPep: !!personDb.esPep })
                     });
-                    return await resp.json();
+                    const data = await resp.json();
+                    if (!data.ok) throw new Error(data.error || 'Error en la consulta');
+                    win.__n81_dd_cache[pKey] = data;
+                    const nivel = data.pdfConsolidado?.riesgo?.nivel || 'BAJO';
+                    savePersonStatus(cid, cname, nivel, data.pdfConsolidado);
+                    rowSemaforo.innerHTML = getSemaforoHtml(nivel, true);
+                    btnPdf.style.display = 'inline-flex';
+                    btnPrint.style.display = 'inline-flex';
+                    btnDd.textContent = '↻ Volver a consultar DD';
+                    drawerMsg.style.color = '#047857';
+                    drawerMsg.textContent = '✓ Debida diligencia lista y archivada en Google Drive.';
+                  } catch (err) {
+                    drawerMsg.style.color = '#B91C1C';
+                    drawerMsg.textContent = '❌ Error: ' + err.message;
+                    btnDd.textContent = '🔍 Realizar Debida Diligencia';
+                  } finally {
+                    btnDd.disabled = false;
                   }
+                };
 
-                  btnPdf.onclick = async () => {
-                    btnPdf.disabled = true;
-                    try {
-                      const pdfData = await getPdfForPerson();
-                      const link = document.createElement('a');
-                      link.href = 'data:application/pdf;base64,' + pdfData.pdfBase64;
-                      link.download = pdfData.fileName || ('Debida_Diligencia_' + (cid || cname) + '.pdf');
-                      document.body.appendChild(link);
-                      link.click();
-                      link.remove();
-                    } finally { btnPdf.disabled = false; }
-                  };
-
-                  btnPrint.onclick = async () => {
-                    btnPrint.disabled = true;
-                    try {
-                      const pdfData = await getPdfForPerson();
-                      const byteChars = atob(pdfData.pdfBase64);
-                      const byteNums = new Array(byteChars.length);
-                      for (let i = 0; i < byteChars.length; i++) byteNums[i] = byteChars.charCodeAt(i);
-                      const blob = new Blob([new Uint8Array(byteNums)], { type: 'application/pdf' });
-                      const win = window.open(URL.createObjectURL(blob), '_blank');
-                      if (win) win.onload = () => win.print();
-                    } finally { btnPrint.disabled = false; }
-                  };
-
-                  itemWrap.appendChild(nameBtn);
-                  itemWrap.appendChild(drawer);
-                  stack.appendChild(itemWrap);
-                });
-
-                detailPanel.appendChild(stack);
-              }
-
-              async function pullFromDriveOnLoad() {
-                showSyncBadge('☁️ Sincronizando libros...', true);
-                try {
-                  const resp = await fetch('/api/datos');
-                  const json = await resp.json();
-                  let datos = json.datos || {};
-                  if (json.gzipB64) {
-                    const unzipped = await decompressBase64ToString(json.gzipB64);
-                    if (unzipped) datos = JSON.parse(unzipped);
-                  }
-                  const keys = Object.keys(datos);
-                  if (keys.length > 0) {
-                    isApplyingRemote = true;
-                    for (const k of keys) {
-                      origSetItem(k, datos[k]);
-                    }
-                    isApplyingRemote = false;
-                    lastSyncedHash = fastHash(JSON.stringify(collectAllLocalStorage()));
-                    showSyncBadge('☁️ Conectado a Google Drive', false);
-                  } else if (localStorage.length > 0) {
-                    pushToDrive();
-                  } else {
-                    showSyncBadge('☁️ Listo (sin archivos previos)', false);
-                  }
-                } catch (e) {
-                  showSyncBadge('⚠️ Modo local rápido', true);
+                async function getPdfForPerson() {
+                  if (win.__n81_dd_cache[pKey]?.pdfConsolidado?.pdfBase64) return win.__n81_dd_cache[pKey].pdfConsolidado;
+                  const anio = doc.getElementById('m2-anio')?.value || actoObj?.anio || '2026';
+                  const mes = doc.getElementById('m2-mes')?.value || actoObj?.mes || 'DICIEMBRE';
+                  const libro = doc.getElementById('m2-libro')?.value || actoObj?.libro || 'PRO';
+                  const resp = await win.fetch('/api/generar-pdf-dd', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ nombre: cname, cedula: cid, anio, mes, libro, tramite: numeroProtocolo, tipoActo: actoObj?.tipoActo || 'Protocolo', cuantia: actoObj?.cuantia || 0, esPep: !!personDb.esPep, resultados: {} })
+                  });
+                  return await resp.json();
                 }
 
-                // Procesar índices automáticamente sin recargar la página
-                setTimeout(() => {
+                btnPdf.onclick = async () => {
+                  btnPdf.disabled = true;
                   try {
-                    const btnProc = document.getElementById('btn-m1-process');
-                    if (btnProc) btnProc.click();
-                  } catch (e) {}
-                }, 250);
+                    const pdfData = await getPdfForPerson();
+                    const link = doc.createElement('a');
+                    link.href = 'data:application/pdf;base64,' + pdfData.pdfBase64;
+                    link.download = pdfData.fileName || ('Debida_Diligencia_' + (cid || cname) + '.pdf');
+                    doc.body.appendChild(link);
+                    link.click();
+                    link.remove();
+                  } finally { btnPdf.disabled = false; }
+                };
+
+                btnPrint.onclick = async () => {
+                  btnPrint.disabled = true;
+                  try {
+                    const pdfData = await getPdfForPerson();
+                    const byteChars = atob(pdfData.pdfBase64);
+                    const byteNums = new Array(byteChars.length);
+                    for (let i = 0; i < byteChars.length; i++) byteNums[i] = byteChars.charCodeAt(i);
+                    const blob = new Blob([new Uint8Array(byteNums)], { type: 'application/pdf' });
+                    const winPrint = window.open(URL.createObjectURL(blob), '_blank');
+                    if (winPrint) winPrint.onload = () => winPrint.print();
+                  } finally { btnPrint.disabled = false; }
+                };
+
+                itemWrap.appendChild(nameBtn);
+                itemWrap.appendChild(drawer);
+                stack.appendChild(itemWrap);
+              });
+
+              detailPanel.appendChild(stack);
+            }
+
+            async function pullFromDriveOnLoad() {
+              showSyncBadge('☁️ Sincronizando libros...', true);
+              try {
+                const resp = await win.fetch('/api/datos');
+                const json = await resp.json();
+                let datos = json.datos || {};
+                if (json.gzipB64) {
+                  const unzipped = await decompressBase64ToString(json.gzipB64);
+                  if (unzipped) datos = JSON.parse(unzipped);
+                }
+                const keys = Object.keys(datos);
+                if (keys.length > 0) {
+                  isApplyingRemote = true;
+                  for (const k of keys) origSetItem(k, datos[k]);
+                  isApplyingRemote = false;
+                  lastSyncedHash = fastHash(JSON.stringify(collectAllLocalStorage()));
+                  showSyncBadge('☁️ Conectado a Google Drive', false);
+                } else if (win.localStorage.length > 0) {
+                  pushToDrive();
+                } else {
+                  showSyncBadge('☁️ Listo', false);
+                }
+              } catch (e) {
+                showSyncBadge('⚠️ Modo local rápido', true);
               }
 
-              window.addEventListener('DOMContentLoaded', () => {
-                pullFromDriveOnLoad();
-                const m2 = document.getElementById('m2-container');
-                if (m2) {
-                  const obs = new MutationObserver(customizeMod2);
-                  obs.observe(m2, { childList: true, subtree: true });
-                }
-              });
-            })();
-          <\/script>
-        `;
+              setTimeout(() => {
+                try {
+                  const btnProc = doc.getElementById('btn-m1-process');
+                  if (btnProc) btnProc.click();
+                } catch (e) {}
+              }, 300);
+            }
 
-        html = html.includes('<head>')
-          ? html.replace('<head>', '<head>\n' + enhancerScript)
-          : enhancerScript + '\n' + html;
-
-        document.open();
-        document.write(html);
-        document.close();
-      } catch (err) {
-        alert('Error cargando el sistema: ' + err.message);
+            pullFromDriveOnLoad();
+            const m2 = doc.getElementById('m2-container');
+            if (m2) {
+              const obs = new MutationObserver(customizeMod2);
+              obs.observe(m2, { childList: true, subtree: true });
+            }
+          };
+        } catch (err) {
+          if (btn) { btn.disabled = false; btn.textContent = '🔓 Ingresar al Sistema'; }
+          if (errBox) { errBox.textContent = err.message; errBox.style.display = 'block'; }
+        }
       }
-    }
 
-    document.getElementById('n81-login-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const pass = document.getElementById('n81-pass-input').value.trim();
-      const errBox = document.getElementById('n81-login-err');
-      const btn = document.getElementById('n81-login-btn');
-      errBox.style.display = 'none';
-      btn.disabled = true;
-      btn.textContent = 'Verificando clave...';
+      document.getElementById('n81-login-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const pass = document.getElementById('n81-pass-input').value.trim();
+        const errBox = document.getElementById('n81-login-err');
+        const btn = document.getElementById('n81-login-btn');
+        errBox.style.display = 'none';
+        btn.disabled = true;
+        btn.textContent = 'Verificando...';
 
-      const ok = await verifyPassword(pass);
-      if (ok) {
-        sessionStorage.setItem('n81_auth_ok', '1');
-        await bootApplication();
-      } else {
-        btn.disabled = false;
-        btn.textContent = '🔓 Ingresar al Sistema';
-        errBox.textContent = 'Clave incorrecta. Inténtalo nuevamente.';
-        errBox.style.display = 'block';
+        const ok = await verifyPassword(pass);
+        if (ok) {
+          sessionStorage.setItem('n81_auth_ok', '1');
+          await bootApplication();
+        } else {
+          btn.disabled = false;
+          btn.textContent = '🔓 Ingresar al Sistema';
+          errBox.textContent = 'Clave incorrecta. Inténtalo nuevamente.';
+          errBox.style.display = 'block';
+        }
+      });
+
+      if (sessionStorage.getItem('n81_auth_ok') === '1') {
+        bootApplication();
       }
-    });
-
-    if (sessionStorage.getItem('n81_auth_ok') === '1') {
-      bootApplication();
-    }
+    })();
   </script>
 </body>
 </html>
