@@ -10,7 +10,7 @@ const { Readable } = require('stream');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const APP_ACCESS_KEY = (process.env.APP_ACCESS_KEY || 'Notaria81*2026').trim();
+const APP_ACCESS_KEY = (process.env.APP_ACCESS_KEY || 'N81Guayaquil#2026').trim();
 
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));
@@ -498,7 +498,7 @@ app.post('/api/consultar/sentenciados', async (req, res) => {
 });
 
 // =========================================================================
-// 4. GENERACIÓN DE PDF POR CLIENTE CON CAPTURAS ORIGINALES Y MATRIZ RIESGO
+// 4. GENERACIÓN DE PDF POR CLIENTE CON CAPTURAS ORIGINALES Y DATOS UAFE
 // =========================================================================
 function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({
@@ -529,7 +529,7 @@ function calcularMatrizRiesgo({ resultados = {}, esPep = false, cuantia = 0, tip
     factores.push(`Cuantía elevada: USD ${monto.toLocaleString('es-EC')} (+20 pts)`);
   } else if (monto >= 10000) {
     puntaje += 10;
-    factores.push(`Cuantía umbral UAFE: USD ${monto.toLocaleString('es-EC')} (+10 pts)`);
+    factores.push(`Cuantía umbral UAFE (RESU): USD ${monto.toLocaleString('es-EC')} (+10 pts)`);
   } else {
     factores.push(`Cuantía ordinaria: USD ${monto.toLocaleString('es-EC')} (+0 pts)`);
   }
@@ -560,7 +560,18 @@ function calcularMatrizRiesgo({ resultados = {}, esPep = false, cuantia = 0, tip
 }
 
 async function generarPdfConsolidado(payload, resultados) {
-  const { nombre = '', cedula = '', tramite = '', libro = '', tipoActo = 'Acto Notarial', cuantia = 0, esPep = false } = payload;
+  const {
+    nombre = '',
+    cedula = '',
+    tramite = '',
+    libro = '',
+    tipoActo = 'Acto Notarial',
+    cuantia = 0,
+    esPep = false,
+    origenFondos = 'Ahorros / Actividad económica lícita',
+    beneficiarioFinal = 'El mismo compareciente'
+  } = payload;
+
   const evPdf = buildEvidenceMeta('0_EXPEDIENTE_DD', payload, 'pdf');
   const riesgo = calcularMatrizRiesgo({ resultados, esPep, cuantia, tipoActo });
   const listaFuentes = Object.entries(resultados || {});
@@ -611,18 +622,20 @@ async function generarPdfConsolidado(payload, resultados) {
     </head>
     <body>
       <div class="top-bar">
-        <h1>EXPEDIENTE DE DEBIDA DILIGENCIA Y EVALUACIÓN DE RIESGO PLA/FT</h1>
+        <h1>EXPEDIENTE DE DEBIDA DILIGENCIA Y EVALUACIÓN DE RIESGO PLA/FT — UAFE</h1>
         <p>Notaría Octogésima Primera (81) del Cantón Guayaquil — Fecha: ${escapeHtml(evPdf.fechaHora)}</p>
       </div>
 
-      <div class="section-title">1. Datos del Trámite y Compareciente</div>
+      <div class="section-title">1. Datos del Trámite y Declaración UAFE</div>
       <div class="info-grid">
         <div><strong>Compareciente:</strong> ${escapeHtml(nombre)}</div>
         <div><strong>Identificación:</strong> ${escapeHtml(cedula || 'No registrada')}</div>
         <div><strong>N° Protocolo / Libro:</strong> ${escapeHtml(tramite || 'N/A')} (${escapeHtml(libro || 'PRO')})</div>
         <div><strong>Acto Notarial:</strong> ${escapeHtml(tipoActo)}</div>
         <div><strong>Avalúo / Cuantía:</strong> USD ${Number(cuantia || 0).toLocaleString('es-EC')}</div>
-        <div><strong>PEP:</strong> ${esPep ? 'SÍ' : 'NO'}</div>
+        <div><strong>Condición PEP:</strong> ${esPep ? 'SÍ (Persona Expuesta Políticamente)' : 'NO'}</div>
+        <div><strong>Origen Lícito Fondos:</strong> ${escapeHtml(origenFondos)}</div>
+        <div><strong>Beneficiario Final:</strong> ${escapeHtml(beneficiarioFinal)}</div>
       </div>
 
       <div class="section-title">2. Evaluación de Riesgo PLA/FT</div>
